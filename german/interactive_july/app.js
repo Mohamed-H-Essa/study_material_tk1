@@ -56,7 +56,17 @@
     // the lightest tick, for buttons
     tap: function (a, o) { note(a, o, 'sine', 1400, 0, 0.045, 0.16); },
     // a muted tick (e.g. "Again" on a flashcard)
-    soft: function (a, o) { note(a, o, 'sine', 620, 0, 0.07, 0.2); }
+    soft: function (a, o) { note(a, o, 'sine', 620, 0, 0.07, 0.2); },
+    // crisp click when you pick an answer
+    select: function (a, o) { note(a, o, 'triangle', 1760, 0, 0.035, 0.22); note(a, o, 'sine', 3520, 0, 0.02, 0.05); },
+    // a light upward swoosh between screens
+    next: function (a, o) { note(a, o, 'sine', 700, 0, 0.08, 0.12, 1100); },
+    // revealing a translation / turning a card face
+    reveal: function (a, o) { note(a, o, 'sine', 990, 0, 0.09, 0.16, 1320); },
+    // a section finished: three bright rising notes
+    section: function (a, o) { [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { note(a, o, 'sine', f, i * 0.075, 0.32, 0.38); note(a, o, 'sine', f * 2, i * 0.075, 0.16, 0.05); }); },
+    // a streak of right answers: a quick sparkle
+    combo: function (a, o) { [1318.5, 1568, 2093, 2637].forEach(function (f, i) { note(a, o, 'sine', f, i * 0.045, 0.14, 0.22); }); }
   };
   function sound(name) {
     if (!soundOn() || !SOUNDS[name]) return;
@@ -124,6 +134,10 @@
       '<label class="switch"><input type="checkbox" id="setSound"><span></span></label></div>' +
       '<div class="set-row col" id="volRow"><div class="set-t">Volume</div>' +
       '<div class="vol"><span>🔈</span><input type="range" id="setVol" min="0" max="1" step="0.05"><span>🔊</span></div></div>' +
+      (window.PAGE ? '<div class="set-row col"><div class="set-t">Open lessons as</div>' +
+      '<div class="seg two" id="setMode"><button data-v="step">Step by step</button><button data-v="page">Whole page</button></div></div>' +
+      '<div class="set-row"><div><div class="set-t">Read sentences aloud</div><div class="set-s">In step-by-step mode, play each new sentence automatically</div></div>' +
+      '<label class="switch"><input type="checkbox" id="setAuto"><span></span></label></div>' : '') +
       '<div class="set-row col"><div class="set-t">Text size</div>' +
       '<div class="seg" id="setSize">' + SIZES.map(function (s, i) { return '<button data-i="' + i + '" style="font-size:' + Math.round(13 * s * 1.15) + 'px">A</button>'; }).join('') + '</div>' +
       '<div class="set-s" id="sizeName"></div>' +
@@ -153,6 +167,14 @@
     [].forEach.call(seg.children, function (b) {
       b.onclick = function () { set('textsize', b.getAttribute('data-i')); applySize(); paint(); sound('tap'); };
     });
+    var md = sh.querySelector('#setMode');
+    if (md) {
+      var paintMode = function () { [].forEach.call(md.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === get('lessonmode', 'step')); }); };
+      paintMode();
+      [].forEach.call(md.children, function (b) { b.onclick = function () { set('lessonmode', b.getAttribute('data-v')); paintMode(); sound('tap'); }; });
+      var au = sh.querySelector('#setAuto'); au.checked = get('autospeak', '0') === '1';
+      au.onchange = function () { set('autospeak', au.checked ? '1' : '0'); sound('tap'); };
+    }
     var sel = sh.querySelector('#setVoice');
     if (sel) {
       var fill = function () {
@@ -198,5 +220,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountGear);
   else mountGear();
 
-  window.AppUI = { germanVoice: germanVoice, speechRate: function () { return RATES[rateIdx()]; }, sound: sound, soundOn: soundOn, volume: volume, openSettings: openSettings, textScale: function () { return SIZES[sizeIdx()]; } };
+  window.AppUI = { pref: get, setPref: set, germanVoice: germanVoice, speechRate: function () { return RATES[rateIdx()]; }, sound: sound, soundOn: soundOn, volume: volume, openSettings: openSettings, textScale: function () { return SIZES[sizeIdx()]; } };
 })();
