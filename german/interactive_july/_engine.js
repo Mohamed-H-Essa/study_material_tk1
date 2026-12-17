@@ -47,7 +47,14 @@ const Engine = (() => {
         cel.innerHTML = `<div class="anki-front${card.w?' sentence':''}" lang="de">${card.f}</div>`+
           (card.hint?`<div class="anki-hint">${card.hint}</div>`:'')+
           (showing?`<div class="anki-back"><span lang="de">${card.b}</span>${gloss(card)?`<div class="gloss" lang="de">${gloss(card)}</div>`:''}${card.ex?`<div class="ex" lang="de">${card.ex}</div>`:''}</div>`:`<div class="anki-hint">tap to flip</div>`);
-        cel.onclick = ()=>{ showing=!showing; render(); };
+        // Text on the card is selectable (to copy into a translator). A click that ends a text
+        // selection inside the card must NOT flip it — flipping re-renders and would wipe the
+        // selection. A plain tap/click (no selection) flips exactly as before.
+        cel.onclick = ()=>{
+          const sel = window.getSelection && window.getSelection();
+          if (sel && !sel.isCollapsed && String(sel).trim() && cel.contains(sel.anchorNode)) return;
+          showing=!showing; render();
+        };
         box.appendChild(cel);
         if(showing){
           const rate = el('div','anki-rate');
