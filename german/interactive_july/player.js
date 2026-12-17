@@ -210,8 +210,13 @@
     secLabel.innerHTML = sec ? '<span>' + sec.icon + '</span> ' + sec.title : '';
     secLabel.style.visibility = sec && s.t !== 'end' ? 'visible' : 'hidden';
     var scr = el('div', 'pl-scr' + (dir > 0 ? ' fwd' : dir < 0 ? ' bwd' : ''));
-    var old = stage.firstChild;
-    if (old) { old.classList.add(dir < 0 ? 'out-r' : 'out-l'); setTimeout(function () { if (old.parentNode) old.remove(); }, reduced() ? 0 : 260); }
+    // Send EVERY screen still on stage out (not just the first): fast taps used to leave
+    // half-gone screens stacked under the new one.
+    [].slice.call(stage.children).forEach(function (old) {
+      if (old.classList.contains('out-l') || old.classList.contains('out-r')) { old.remove(); return; }
+      old.classList.add(dir < 0 ? 'out-r' : 'out-l');
+      setTimeout(function () { if (old.parentNode) old.remove(); }, reduced() ? 0 : 260);
+    });
     stage.appendChild(scr);
     RENDER[s.t](scr, s);
     var first = scr.querySelector('.pl-focus');

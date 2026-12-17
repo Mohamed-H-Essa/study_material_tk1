@@ -107,8 +107,30 @@
   var dirty = {};
   var pushTimer = null;
 
+  // ---- the unacked journal (de.__unacked) ----
+  // Every write stays in this localStorage journal until the SERVER acknowledges it, so it
+  // survives a page change. Without it, this happened: pass a check-off, tap "back to the hub",
+  // and the hub's authoritative refresh raced the lesson page's keepalive push — the server did
+  // not have the ✓ yet, the hub's fresh page had no `dirty` entry protecting the key, so the
+  // refresh overwrote the local ✓ with not-done (it only reappeared after reopening the app).
+  // On load, journal entries are restored into `dirty`, which both protects them from
+  // refresh/prune and re-pushes them. Re-pushing is safe: done is monotonic, anki is a per-card max.
+  var JOURNAL_KEY = 'de.__unacked';
+  var unacked = (function () { try { return JSON.parse(LS.getItem(JOURNAL_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+  function saveJournal() {
+    try { if (Object.keys(unacked).length) rawSet(JOURNAL_KEY, JSON.stringify(unacked)); else LS.removeItem(JOURNAL_KEY); } catch (e) {}
+  }
+  function ack(sent) {
+    Object.keys(sent).forEach(function (k) {
+      if (unacked[k] && JSON.stringify(unacked[k]) === JSON.stringify(sent[k])) delete unacked[k];
+    });
+    saveJournal();
+  }
+  Object.keys(unacked).forEach(function (k) { if (isDataKey(k)) dirty[k] = unacked[k]; else delete unacked[k]; });
+
   function queue(k, intent) {
     dirty[k] = intent;
+    unacked[k] = intent; saveJournal();
     if (Sync.enabled) schedulePush();
   }
 
@@ -144,6 +166,7 @@
     rawSet(k, JSON.stringify(on ? '1' : '0'));
     var intent = on ? { v: '1', kind: 'done' } : { v: '0', kind: 'done', clear: true };
     dirty[k] = intent;
+    unacked[k] = intent; saveJournal();
     if (!Sync.enabled) return Promise.resolve({ ok: true, local: true });
     var sent = {}; sent[k] = intent;
     delete dirty[k];
@@ -151,6 +174,7 @@
     return post('push', { changes: sent })
       .then(function (res) {
         if (res && res.ok) {
+          ack(sent);
           // Trust the server's answer for this key rather than our optimistic write.
           // NOT `complete`: a push replies with a delta, so nothing may be pruned from it.
           applyServerState(res.state, res.seq, /*authoritative=*/true, /*complete=*/false);
@@ -218,7 +242,7 @@
     if (state) {
       Object.keys(state).forEach(function (k) {
         if (!isDataKey(k)) return;
-        if (dirty[k]) return; // local write not yet acked — don't stomp it
+        if (dirty[k] || unacked[k]) return; // local write not yet acked — don't stomp it
         var entry = state[k];
         if (!entry || typeof entry !== 'object') return;
         // DONE IS PERMANENT. Never let an incoming value revert a locally-done lesson back to
@@ -247,7 +271,7 @@
       var localKeys = [];
       for (var i = 0; i < LS.length; i++) localKeys.push(LS.key(i));
       localKeys.forEach(function (k) {
-        if (!isDataKey(k) || dirty[k] || state[k]) return;
+        if (!isDataKey(k) || dirty[k] || unacked[k] || state[k]) return;
         LS.removeItem(k);
       });
     }
@@ -298,7 +322,7 @@
     setStatus('syncing');
     post('push', { changes: sent }, keepalive)
       .then(function (res) {
-        if (res && res.ok) { applyServerState(res.state, res.seq); applyAdminFields(res); setStatus('synced'); }
+        if (res && res.ok) { ack(sent); applyServerState(res.state, res.seq); applyAdminFields(res); setStatus('synced'); }
         else if (res && /token/.test(res.error || '')) Sync.logout();
         else { requeue(sent); setStatus('offline'); }
       })
@@ -372,6 +396,6 @@
     markReady();
   } else {
     setTimeout(markReady, 5000); // backstop; pullThen's own 4s timeout normally fires first
-    Sync.pullThen(markReady);
+    Sync.pullThen(function () { markReady(); if (Object.keys(dirty).length) schedulePush(); });
   }
 })();

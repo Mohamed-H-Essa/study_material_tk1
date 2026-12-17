@@ -10,6 +10,10 @@ const Engine = (() => {
   const key = s => 'de.'+SLUG+'.'+s;
   const load = (s,d) => { try{const v=localStorage.getItem(key(s));return v==null?d:JSON.parse(v);}catch(e){return d;} };
   const save = (s,v) => { try{localStorage.setItem(key(s),JSON.stringify(v));}catch(e){} };
+  // Passing a check-off: write locally AND push to the server right away (no 2s debounce), so a
+  // quick tap back to the hub can't beat the ✓ to the backend. Falls back to the plain write.
+  const saveDone = () => { save('done','1');
+    try { if (window.Sync && Sync.enabled && typeof Sync.setDone === 'function' && SLUG) Sync.setDone(SLUG, true).catch(()=>{}); } catch(e){} };
   const norm = s => String(s).toLowerCase().trim().replace(/\s+/g,' ').replace(/[.!?]$/,'');
   const strip = s => String(s).replace(/<[^>]+>/g,'');
   // app.js (optional) owns sounds + settings. Every call is guarded: no app.js = silent.
@@ -500,7 +504,7 @@ const Engine = (() => {
     function nx(){ pk.push(box.innerHTML); pos++; answered=false; render(); }
     function grade(){
       const pass = correct/items.length >= passFrac;
-      if(pass){ save('done','1'); renderDone(true); return; }
+      if(pass){ saveDone(); renderDone(true); return; }
       const r=el('div','ex-result');
       r.innerHTML=`<div class="ex-score">${correct}<span class="of"> / ${items.length}</span></div><div class="ex-msg">Not passed yet (need ${Math.ceil(passFrac*items.length)}). Watch again, then retry.</div>`;
       const again=el('button','btn primary','↻ Retry'); again.onclick=()=>{pos=0;correct=0;answered=false;pk.reset();render();}; r.appendChild(again); box.appendChild(r);
@@ -647,7 +651,7 @@ const Engine = (() => {
   const player = {
     slug: () => SLUG || (window.PAGE && window.PAGE.slug),
     isDone: () => { const v = load('done', 0); return v === '1' || v === 1; },
-    markDone(){ save('done','1'); if (checkoffApi) checkoffApi.rerender(); },
+    markDone(){ saveDone(); if (checkoffApi) checkoffApi.rerender(); },
     ease: () => (ankiApi ? ankiApi.ease : load('anki', {})),
     rate(f, e){ if (ankiApi) ankiApi.rate(f, e); else { const m = load('anki', {}); m[f] = e; save('anki', m); } },
     celebrate: () => celebrate(),
