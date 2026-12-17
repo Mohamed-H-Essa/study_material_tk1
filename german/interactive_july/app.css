@@ -1,11 +1,14 @@
-/* app.css — makes the site feel like a native app when it is added to an iPhone's home screen,
-   and makes text bigger and easier to read on phones. Linked LAST in every page's <head>, so it
-   overrides both _engine.css and the hub's inline styles. Pure presentation: no JS, no storage.
+/* app.css — the "real app" layer. Linked LAST in every page's <head>, so it overrides both
+   _engine.css and the hub's inline styles. Presentation only: no storage, no progress.
 
-   Home-screen mode uses apple-mobile-web-app-status-bar-style=black-translucent, which draws the
-   page UNDER the status bar / notch. Everything below therefore pads by env(safe-area-inset-*)
-   (0 in a normal browser tab, so desktop is unaffected). */
+   1. Home-screen chrome: safe areas (black-translucent status bar draws the page under the notch)
+   2. Text sizes that follow the Text size setting (--ts, set by app.js from ui.textsize)
+   3. App-style controls: 3D answer buttons, feedback panels, progress bars, press states
+   4. ⤢ Focus mode: one exercise or deck full-screen (class .fs, toggled by the engine)
+   5. The ⚙ settings sheet (built by app.js)
+   6. Phones (≤700px, designed on an iPhone 15 = 393×852): sticky top bar, bigger type, hub tweaks */
 
+/* ---------- 1. chrome ---------- */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{
   padding-top:env(safe-area-inset-top);
@@ -17,82 +20,253 @@ body{
 /* A solid strip behind the status bar, so scrolled text never shows through the clock. */
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);
   background:#12141c;z-index:1000;pointer-events:none}
-button,.btn,.opt,.card,.topnav a{-webkit-touch-callout:none;touch-action:manipulation}
+button,.btn,.opt,.card,.topnav a,.continue{-webkit-touch-callout:none;touch-action:manipulation}
+html.fs-open,html.fs-open body,html.sheet-open,html.sheet-open body{overflow:hidden}
+[hidden]{display:none!important}
+@media (display-mode:standalone){ html,body{overscroll-behavior-y:none} }
 
-/* ---------------- phones ---------------- */
+/* ---------- 2. text size (desktop: the reading text only) ---------- */
+.lead,.tip,.warn{font-size:calc(15px * var(--ts,1))}
+.vocab{font-size:calc(15px * var(--ts,1))}
+.sent .de{font-size:calc(17px * var(--ts,1))}
+.sent .en{font-size:calc(14px * var(--ts,1))}
+.sent .gl span{font-size:calc(12.5px * var(--ts,1))}
+.anki-front{font-size:calc(24px * var(--ts,1))}
+.anki-front.sentence{font-size:calc(20px * var(--ts,1))}
+.anki-back{font-size:calc(19px * var(--ts,1))}
+.anki-back .gloss{font-size:calc(15px * var(--ts,1))}
+.anki-back .ex{font-size:calc(14px * var(--ts,1))}
+.anki-rate button{font-size:calc(14px * var(--ts,1))}
+.ex-title{font-size:calc(16px * var(--ts,1))}
+.q{font-size:calc(18px * var(--ts,1))}
+.opt{font-size:calc(16px * var(--ts,1))}
+.typed input{font-size:calc(16px * var(--ts,1))}
+.fb{font-size:calc(14px * var(--ts,1))}
+.btn{font-size:calc(14px * var(--ts,1))}
+.body h3{font-size:calc(16px * var(--ts,1))}
+.body .de{font-size:calc(14px * var(--ts,1))}
+.body .tag{font-size:calc(12px * var(--ts,1))}
+
+/* ---------- 3. app-style controls ---------- */
+.ex-block,.anki,.checkoff{border-radius:16px}
+.ex-head{align-items:center;gap:10px}
+.ex-head>div:first-child{flex:1;min-width:0}
+.anki-top{gap:10px}
+.anki-top>span:first-child{flex:1;min-width:0}
+.progbar{height:8px;border-radius:8px;background:#232736}
+.progfill{border-radius:8px;background:linear-gradient(90deg,#4a90d9,#4ade80);transition:width .35s cubic-bezier(.2,.8,.2,1)}
+.opt{border:2px solid #2a2f3e;border-bottom-width:4px;border-radius:14px;min-height:52px;
+  transition:transform .08s,border-color .12s,background .12s;line-height:1.35}
+.opt:active:not(.disabled){transform:translateY(2px);border-bottom-width:2px;margin-bottom:2px}
+.opt.right{animation:app-pop .32s ease-out}
+.opt.wrong{animation:app-shake .36s ease-in-out}
+.opt.disabled{opacity:.6}
+.opt.disabled.right,.opt.disabled.wrong{opacity:1}
+@keyframes app-pop{0%{transform:scale(1)}45%{transform:scale(1.035)}100%{transform:scale(1)}}
+@keyframes app-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+.typed input{border:2px solid #2a2f3e;border-radius:14px;min-width:0}
+.typed .btn{flex-shrink:0}
+.fb.ok,.fb.no{padding:12px 14px;border-radius:14px;animation:app-rise .22s ease-out}
+.fb.ok{background:#0f2419;border:1px solid #1f6b3d}
+.fb.no{background:#241014;border:1px solid #6b2430}
+@keyframes app-rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.btn{border-radius:12px}
+.btn.primary{border:none;border-bottom:4px solid #2f6fb3;font-weight:700;padding:11px 22px}
+.btn.primary:active:not(:disabled){transform:translateY(2px);border-bottom-width:2px;margin-bottom:2px}
+.anki-card{border-radius:14px;transition:border-color .15s}
+.anki-rate button{border-radius:12px;border-width:2px;border-bottom-width:4px;font-weight:600}
+.anki-rate button:active{transform:translateY(2px);border-bottom-width:2px}
+@media (hover:none){ .opt .k{display:none} }
+@media (prefers-reduced-motion:reduce){ .opt.right,.opt.wrong,.fb.ok,.fb.no,.ex-block.fs,.anki.fs,.checkoff.fs{animation:none} }
+
+/* the ⤢ / ✕ button the engine puts in each block's header */
+.fs-btn{flex-shrink:0;width:34px;height:34px;border-radius:10px;border:1px solid #2a2f3e;background:#0e1017;
+  color:#aeb4c2;font-size:17px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.fs-btn:hover{border-color:#4a90d9;color:#fff}
+.checkoff h2{display:flex;align-items:center;gap:10px}
+.checkoff h2 .fs-btn{margin-left:auto}
+
+/* ---------- 4. focus mode ---------- */
+.ex-block.fs,.anki.fs,.checkoff.fs{
+  position:fixed;inset:0;z-index:900;margin:0;border:0;border-radius:0;background:#12141c;
+  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 14px) max(18px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 18px) max(18px,env(safe-area-inset-left));
+  animation:app-fs .2s ease-out}
+@keyframes app-fs{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+.fs>*{width:100%;max-width:640px;margin-left:auto;margin-right:auto}
+.fs .q{font-size:calc(24px * var(--ts,1));margin-top:10px}
+.fs .opt{font-size:calc(20px * var(--ts,1));min-height:62px}
+.fs .typed input{font-size:calc(20px * var(--ts,1));padding:16px}
+.fs .fb{font-size:calc(17px * var(--ts,1))}
+.fs .anki-card{min-height:46vh}
+.fs .anki-front{font-size:calc(31px * var(--ts,1))}
+.fs .anki-front.sentence{font-size:calc(25px * var(--ts,1))}
+.fs .anki-back{font-size:calc(23px * var(--ts,1))}
+.fs .anki-back .gloss{font-size:calc(18px * var(--ts,1))}
+.fs .anki-rate button{min-height:56px;font-size:calc(17px * var(--ts,1))}
+/* the Next button sits at the bottom, in thumb reach */
+.fs .ex-nav{margin-top:auto;position:sticky;bottom:0;padding-top:14px;background:linear-gradient(rgba(18,20,28,0),#12141c 28%)}
+.fs .ex-nav .btn.primary{flex:1;min-height:54px;font-size:calc(18px * var(--ts,1))}
+.fs .ex-nav>span:empty{display:none}
+
+/* ← Back / looking-back view (engine's peeker) */
+.back-btn{font-weight:600}
+.ex-nav .back-btn{flex:0 0 auto}
+.peek-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;padding:10px 12px;border-radius:12px;background:#1f1a0e;border:1px solid #5c4a1c;color:#fcd34d;font-size:14px}
+.peek-bar span{flex:1 0 100%}
+.peek-bar .btn.primary{flex:1}
+.peek-bar .btn{padding:8px 12px;border-bottom-width:3px}
+.peek-view{pointer-events:none;opacity:.92}
+.peek-view .ex-nav,.peek-view .fs-btn,.peek-view .progbar,.peek-view .anki-hint{display:none}
+.peek-view .anki-card{cursor:default;pointer-events:auto}
+.peek-rated{text-align:center;color:#8b93a7;font-size:14px;margin-top:10px}
+.fs .peek-bar{position:sticky;top:0;z-index:2}
+
+/* ---------- 5. settings ---------- */
+.gear{flex-shrink:0;width:36px;height:36px;border-radius:50%;border:1px solid #2a2f3e;background:#171a24;color:#aeb4c2;
+  font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;vertical-align:middle}
+.gear:hover{color:#fff;border-color:#4a90d9}
+.gear.floating{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:800;width:46px;height:46px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#topstrip .gear{margin-right:8px}
+.sheet-back{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,0);transition:background .2s}
+.sheet-back.in{background:rgba(0,0,0,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:520px;background:#1a1d28;border:1px solid #2a2f3e;border-bottom:0;
+  border-radius:22px 22px 0 0;padding:8px 20px calc(env(safe-area-inset-bottom) + 18px);color:#dfe3ea;
+  transform:translateY(100%);transition:transform .24s cubic-bezier(.2,.8,.2,1);max-height:88vh;overflow-y:auto;font-size:16px;line-height:1.45}
+.sheet-back.in .sheet{transform:none}
+.sheet-grab{width:40px;height:5px;border-radius:3px;background:#3a3f52;margin:4px auto 10px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.sheet-head b{font-size:20px;color:#fff}
+.sheet-x{width:34px;height:34px;border-radius:50%;border:0;background:#262a38;color:#aeb4c2;font-size:15px;cursor:pointer}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #262a38}
+.set-row.col{flex-direction:column;align-items:stretch;gap:10px}
+.set-row.off{opacity:.4;pointer-events:none}
+.set-t{font-weight:600;color:#fff}
+.set-s{font-size:13.5px;color:#8b93a7;margin-top:2px}
+.switch{position:relative;flex-shrink:0;width:52px;height:32px}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;border-radius:32px;background:#3a3f52;transition:background .2s;cursor:pointer}
+.switch span::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.switch input:checked+span{background:#22c55e}
+.switch input:checked+span::after{transform:translateX(20px)}
+.vol{display:flex;align-items:center;gap:12px}
+.vol input{flex:1;accent-color:#4a90d9;height:30px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.seg button{height:48px;border-radius:12px;border:2px solid #2a2f3e;background:#0e1017;color:#dfe3ea;font-weight:700;cursor:pointer}
+.seg button.on{border-color:#4a90d9;background:#141d2a;color:#7ec8e3}
+.preview{margin:4px 0 0;padding:12px 14px;border-radius:12px;background:#0e1017;color:#fff;font-size:calc(19px * var(--ts,1))}
+.preview b{color:#fcd34d}
+.seg.three{grid-template-columns:repeat(3,1fr)}
+.seg.three button{font-size:14.5px;font-weight:600}
+.voice{display:flex;gap:8px}
+.voice select{flex:1;min-width:0;height:46px;border-radius:12px;border:2px solid #2a2f3e;background:#0e1017;color:#dfe3ea;padding:0 10px;font-size:16px}
+.say-test{height:46px;padding:0 14px;border-radius:12px;border:2px solid #29405c;background:#141d2a;color:#7ec8e3;font-weight:600;font-size:15px;cursor:pointer}
+.set-foot{font-size:12.5px;color:#5a6070;text-align:center;margin-top:14px}
+
+/* ---------- hub: the Continue card ---------- */
+.continue{display:flex;align-items:center;gap:14px;margin:16px 0 12px;padding:12px;border-radius:18px;text-decoration:none;color:#fff;
+  background:linear-gradient(135deg,#1d3a5f,#151d33);border:1px solid #2f5d8f;border-bottom-width:4px;transition:transform .08s}
+.continue:active{transform:translateY(2px)}
+.continue img{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex-shrink:0;background:#0d0f15}
+.continue .c-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.continue .c-k{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#9ad4ea;font-weight:700}
+.continue .c-t{font-size:calc(17px * var(--ts,1));font-weight:700;line-height:1.25}
+.continue .c-d{font-size:calc(14px * var(--ts,1));color:#9ad4ea}
+.continue .c-go{flex-shrink:0;width:46px;height:46px;border-radius:50%;background:#22c55e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;padding-left:3px;box-shadow:0 3px 0 #15803d}
+
+/* ---------- 6. phones ---------- */
 @media (max-width:700px){
-  body{font-size:18px}
+  body{font-size:calc(18px * var(--ts,1))}
+  .topnav{font-size:calc(16px * var(--ts,1))}
+  h1{font-size:calc(28px * var(--ts,1))}
+  h2{font-size:calc(22px * var(--ts,1))}
+  h2 .step{font-size:calc(14px * var(--ts,1))}
+  h3{font-size:calc(18px * var(--ts,1))}
+  .lead,.tip,.warn{font-size:calc(17px * var(--ts,1))}
+  .watchline,.rainbow-note,.sents-note,.anki-export-note,.anki-hint,.qsub,.ex-kind,.ex-prog,.anki-top{font-size:calc(14.5px * var(--ts,1))}
+  .vocab{font-size:calc(17px * var(--ts,1))}
+  .sent .de{font-size:calc(20px * var(--ts,1))}
+  .sent .en{font-size:calc(16.5px * var(--ts,1))}
+  .sent .say{font-size:calc(18px * var(--ts,1))}
+  .sent .gl span{font-size:calc(14.5px * var(--ts,1))}
+  .sents-toggle{font-size:calc(15px * var(--ts,1))}
+  details.wordlist summary{font-size:calc(15.5px * var(--ts,1))}
+  .anki-front{font-size:calc(27px * var(--ts,1))}
+  .anki-front.sentence{font-size:calc(22px * var(--ts,1))}
+  .anki-back{font-size:calc(21px * var(--ts,1))}
+  .anki-back .gloss{font-size:calc(17px * var(--ts,1))}
+  .anki-back .ex{font-size:calc(16px * var(--ts,1))}
+  .anki-rate button{font-size:calc(16.5px * var(--ts,1))}
+  .anki-controls button{font-size:calc(15px * var(--ts,1))}
+  .ex-title{font-size:calc(18px * var(--ts,1))}
+  .q{font-size:calc(21px * var(--ts,1))}
+  .opt{font-size:calc(18px * var(--ts,1))}
+  .opt .k{font-size:calc(13px * var(--ts,1))}
+  .typed input{font-size:calc(18px * var(--ts,1))}
+  .fb{font-size:calc(16px * var(--ts,1))}
+  .btn{font-size:calc(17px * var(--ts,1))}
+  .checkoff .co-sub{font-size:calc(16px * var(--ts,1))}
+  .anki-export-btn{font-size:calc(16px * var(--ts,1))}
+  .anki-export-btn .n{font-size:calc(13.5px * var(--ts,1))}
+  .ex-msg{font-size:calc(16.5px * var(--ts,1))}
+  .sub{font-size:calc(16.5px * var(--ts,1))}
+  .legend{font-size:calc(14.5px * var(--ts,1))}
+  .stage{font-size:calc(14px * var(--ts,1))}
+  .num,.done-badge{font-size:calc(13.5px * var(--ts,1))}
+  .body h3{font-size:calc(19px * var(--ts,1))}
+  .body .de{font-size:calc(16px * var(--ts,1))}
+  .body .tag{font-size:calc(14px * var(--ts,1))}
+  .tg,.dl{font-size:calc(14px * var(--ts,1))}
+  .bulk button{font-size:calc(16px * var(--ts,1))}
+  .bulk .what{font-size:calc(14.5px * var(--ts,1))}
+  .tile b{font-size:calc(24px * var(--ts,1))}
+  .tile span,.tile small{font-size:calc(12.5px * var(--ts,1))}
+  .cov .lab{font-size:calc(14px * var(--ts,1))}
+  .cov .lab b{font-size:calc(15px * var(--ts,1))}
+  .cov .hint,.more>summary,.srow,.mile{font-size:calc(14px * var(--ts,1))}
+  .mgrid h4{font-size:calc(12.5px * var(--ts,1))}
+  .chip{font-size:calc(13.5px * var(--ts,1))}
+  footer,.reset{font-size:calc(14.5px * var(--ts,1))}
+  .note{font-size:calc(14px * var(--ts,1))}
+
   .wrap{padding-left:16px;padding-right:16px}
 
   /* The top bar sticks, because a home-screen app has no browser Back button. Long
      prev/next titles shrink with an ellipsis instead of wrapping onto two lines. */
   .topnav{position:sticky;top:env(safe-area-inset-top);z-index:50;margin:-8px -16px 18px;
-    padding:10px 16px;background:rgba(18,20,28,.92);-webkit-backdrop-filter:blur(14px);
-    backdrop-filter:blur(14px);border-bottom:1px solid #262a38;font-size:16px;gap:12px}
-  .topnav a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding:4px 0}
+    padding:8px 16px;background:rgba(18,20,28,.97);-webkit-backdrop-filter:blur(14px);
+    backdrop-filter:blur(14px);border-bottom:1px solid #262a38;gap:12px}
+  .topnav ~ .topnav{position:static;margin:40px 0 0;background:none;border:0;padding:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .topnav a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding:6px 0}
   .topnav a:first-child{flex-shrink:0}
 
-  /* lesson pages */
-  h1{font-size:28px;line-height:1.25}
-  h2{font-size:22px}
-  h2 .step{font-size:14px}
-  h3{font-size:18px}
-  .lead,.tip,.warn{font-size:17px}
-  .watchline,.rainbow-note,.sents-note,.anki-export-note,.anki-hint,.qsub,.ex-kind,.ex-prog{font-size:14.5px}
-  .vocab{font-size:17px}
+  h1{line-height:1.25}
   .vocab td{padding:9px 8px}
-  .sent{padding:13px 15px}
-  .sent .de{font-size:20px}
-  .sent .en{font-size:16.5px}
-  .sent .say{font-size:18px}
-  .sent .gl span{font-size:14.5px;padding:3px 9px}
-  .sents-toggle{font-size:15px;padding:9px 14px}
-  details.wordlist summary{font-size:15.5px;padding:8px 0}
-  .anki-front{font-size:27px}
-  .anki-front.sentence{font-size:22px}
-  .anki-back{font-size:21px}
-  .anki-back .gloss{font-size:17px}
-  .anki-back .ex{font-size:16px}
-  .anki-top{font-size:14.5px}
-  .anki-rate button{font-size:16px;padding:13px 8px}
-  .anki-controls button{font-size:15px;padding:10px 14px}
-  .ex-title{font-size:18px}
-  .q{font-size:20px}
-  .opt{font-size:18px;padding:14px 15px}
-  .opt .k{font-size:13px}
-  .typed input{font-size:18px;padding:14px 15px}
-  .fb{font-size:16px}
-  .btn{font-size:16px;padding:12px 20px}
-  .checkoff .co-sub{font-size:16px}
-  .anki-export-btn{font-size:16px;padding:13px 18px}
-  .anki-export-btn .n{font-size:13.5px}
-  kbd{font-size:13px}
+  .sent{padding:13px 15px;border-radius:12px}
+  .sent .gl span{padding:3px 9px}
+  .sents-toggle{padding:9px 14px}
+  details.wordlist summary{padding:8px 0}
+  .ex-block,.anki,.checkoff{padding:18px 16px}
+  .anki-card{min-height:190px;padding:22px 16px}
+  .anki-rate button{min-height:50px}
+  .anki-controls button{padding:10px 14px}
+  .opt{padding:12px 14px}
+  .typed input{padding:13px 14px}
+  .ex-nav .btn.primary{flex:1;min-height:50px}
+  .ex-nav>span:empty{display:none}
+  .anki-export-btn{padding:13px 18px}
 
-  /* the hub */
-  .sub{font-size:16.5px}
-  .legend{font-size:14.5px}
-  .stage{font-size:14px}
-  .num,.done-badge{font-size:13.5px;padding:3px 10px}
+  /* hub */
+  #topstrip{float:none!important;text-align:left!important;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px 4px;margin:0 0 8px}
+  .wrap>h1{font-size:calc(25px * var(--ts,1))}
+  .wrap>a[href="revision.html"]{font-size:calc(15.5px * var(--ts,1))}
+  .legend{display:none}            /* a desktop tip about right-click → Translate */
+  .grid{grid-template-columns:1fr;gap:14px}
+  .grid .thumb{aspect-ratio:2/1}
   .body{padding:14px 16px}
-  .body h3{font-size:19px}
-  .body .de{font-size:16px}
-  .body .tag{font-size:14px}
-  .tg,.dl{font-size:14px;padding:10px 8px}
-  .bulk button{font-size:16px;padding:12px 18px}
-  .bulk .what{font-size:14.5px}
-  .tile b{font-size:24px}
-  .tile span{font-size:12.5px}
-  .tile small{font-size:12.5px}
-  .cov .lab{font-size:14px}
-  .cov .lab b{font-size:15px}
-  .cov .hint,.more>summary,.srow,.mile{font-size:14px}
-  .mgrid h4{font-size:12.5px}
-  .chip{font-size:13.5px}
-  footer,.reset{font-size:14.5px}
-  .note{font-size:14px}
-}
-
-/* Opened from the home-screen icon: no rubber-band bounce revealing a white page edge. */
-@media (display-mode:standalone){
-  html,body{overscroll-behavior-y:none}
+  .tg,.dl{padding:10px 8px}
+  .bulk{padding:14px}
+  .bulk button{padding:12px 18px;flex:1 1 auto;justify-content:center}
+  .continue img{width:96px}
 }

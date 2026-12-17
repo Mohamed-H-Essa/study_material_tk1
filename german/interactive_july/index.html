@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Deutsch">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
+<script src="app.js"></script>
 <title>Deutsch · Comprehensible Input Study Hub</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -164,7 +165,7 @@ footer{margin-top:40px;color:#5a6070;font-size:13px}
 </head>
 <body>
 <div class="wrap">
-  <div style="float:right;font-size:13px;color:#8b93a7;text-align:right">
+  <div id="topstrip" style="float:right;font-size:13px;color:#8b93a7;text-align:right">
     <span id="whoami"></span>
     <span id="sync-pill" style="margin:0 8px;color:#6b7280" data-state="idle"></span>
     <a href="admin.html" id="adminlink" style="color:#c9a96e;margin-right:8px;display:none">⚙ admin</a>
@@ -178,6 +179,10 @@ footer{margin-top:40px;color:#5a6070;font-size:13px}
 
   <!-- Derived stats. Hidden by default and only switched on by renderStats() once it has
        real numbers, so a missing stats.js/frequency.js leaves no empty box behind. -->
+  <!-- "Continue" hero: opens the next not-done lesson. Filled by updateJump(); hidden when
+       everything is done. Navigation only — it reads done-state, never writes it. -->
+  <a class="continue" id="continue" href="#" hidden></a>
+
   <section class="stats" id="stats" aria-label="Your progress so far"></section>
 
   <div class="bulk" id="bulk">
@@ -522,6 +527,17 @@ function updateJump(visible){
   if (!btn) return;
   const next = visible.find(v => !isDone(v.slug));
 
+  const cont = document.getElementById('continue');
+  if (cont) {
+    if (next) {
+      cont.hidden = false;
+      cont.href = next.file;
+      cont.innerHTML = '<img src="https://img.youtube.com/vi/' + next.id + '/mqdefault.jpg" alt="" loading="lazy">' +
+        '<span class="c-txt"><span class="c-k">Continue · Lesson ' + next.n + '</span>' +
+        '<span class="c-t">' + next.title + '</span><span class="c-d" lang="de">' + next.de + '</span></span>' +
+        '<span class="c-go" aria-hidden="true">▶</span>';
+    } else cont.hidden = true;
+  }
   if (!next){
     btn.disabled = true;
     btn.textContent = '✓ All caught up';
