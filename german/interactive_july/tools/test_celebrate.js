@@ -92,7 +92,7 @@ function passCheckoff(w) {
       input.value = item ? [].concat(item.answer)[0] : '';
       box.querySelector('.typed .btn').click();
     } else return false;
-    const next = box.querySelector('.ex-nav .btn');
+    const next = box.querySelector('.ex-nav .btn.primary');
     if (next && !next.disabled) next.click();
   }
   return !!box.querySelector('.co-badge');

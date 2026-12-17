@@ -622,3 +622,20 @@ keep their own storage, separate from Safari, so the user signs in once inside t
 
 `login.html` has a real `username` + `current-password` field pair so iCloud Keychain and
 password managers recognise, save and autofill it; the name buttons just fill the username field.
+
+### The app layer (2026-12): app.js + app.css
+
+- **`app.js`** (in every `<head>`, before `_engine.js`) defines `window.AppUI`: the ⚙ settings
+  sheet (sounds on/off, volume, text size, German voice + speech speed), soft Web Audio UI sounds,
+  and the best-German-voice picker for the 🔊 buttons (ranks Premium/Enhanced/Anna-type voices
+  above iOS's robotic novelty voices). Prefs live in `ui.*` (per device, never synced, survive
+  logout). The engine calls it only through guarded one-liners, so a page without it still works.
+- **Text size** = the CSS variable `--ts` (0.92 / 1 / 1.12 / 1.26). `app.css` font sizes are
+  `calc(Npx * var(--ts,1))`; the size table is generated, so add new rules in the same form.
+- **⤢ Focus mode:** the engine puts a `.fs-btn` in each trainer/deck/check-off header; it toggles
+  `.fs` on the block's own element (survives re-renders) → full-screen overlay. The celebration
+  tilt is skipped while a `.fs` is open (a transform on `.wrap` would re-anchor it).
+- **← Back / swipe right:** `peeker(box)` in the engine. Past questions are stored as answered
+  HTML snapshots (inert); the live question's nodes are DETACHED and re-attached on return, so an
+  answer can never be re-given or double-counted. Tests click `.ex-nav .btn.primary` for Next,
+  because the nav now holds two buttons.

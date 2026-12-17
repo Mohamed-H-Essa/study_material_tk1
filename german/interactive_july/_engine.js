@@ -12,6 +12,77 @@ const Engine = (() => {
   const save = (s,v) => { try{localStorage.setItem(key(s),JSON.stringify(v));}catch(e){} };
   const norm = s => String(s).toLowerCase().trim().replace(/\s+/g,' ').replace(/[.!?]$/,'');
   const strip = s => String(s).replace(/<[^>]+>/g,'');
+  // app.js (optional) owns sounds + settings. Every call is guarded: no app.js = silent.
+  const snd = name => { try { window.AppUI && window.AppUI.sound(name); } catch(e){} };
+  // ⤢ Focus: shows one exercise/deck full-screen. The class sits on the block's own element,
+  // which survives every innerHTML re-render, so state is never lost when toggling.
+  function focusBtn(box){
+    const b = el('button','fs-btn');
+    const on = box.classList.contains('fs');
+    b.type = 'button';
+    b.setAttribute('aria-label', on ? 'Close full screen' : 'Full screen');
+    b.innerHTML = on ? '✕' : '⤢';
+    b.onclick = e => { e.stopPropagation(); setFocus(box, !box.classList.contains('fs')); };
+    return b;
+  }
+  function setFocus(box, on){
+    document.querySelectorAll('.fs').forEach(x => { if (x !== box) x.classList.remove('fs'); });
+    box.classList.toggle('fs', on);
+    document.documentElement.classList.toggle('fs-open', on);
+    box.querySelectorAll('.fs-btn').forEach(b => { b.innerHTML = on ? '✕' : '⤢'; b.setAttribute('aria-label', on ? 'Close full screen' : 'Full screen'); });
+    if (on) box.scrollTop = 0; else box.scrollIntoView({block:'start'});
+    snd('tap');
+  }
+  /* ---------- ← Back: glance at what came before ----------
+     Read-only. The live question's DOM nodes are DETACHED (not copied) while you look back and
+     re-attached on return, so their handlers and any answer you already gave are untouched —
+     nothing can be re-answered or double-counted. Past questions are stored as the HTML they
+     had once answered (colours and explanation included); their buttons are inert copies. */
+  function peeker(box){
+    const hist = [];                         // html snapshots, oldest first
+    let live = null, at = -1;
+    function show(i){
+      if (!live) { live = [...box.childNodes]; live.forEach(n => n.remove()); }
+      at = i;
+      box.innerHTML = '';
+      const bar = el('div','peek-bar');
+      bar.innerHTML = `<span>👀 Looking back · ${hist.length - i} of ${hist.length}</span>`;
+      const older = el('button','btn','←'); older.disabled = i === 0; older.onclick = () => { snd('tap'); show(i - 1); };
+      const ret = el('button','btn primary','Back to current →'); ret.onclick = () => { snd('tap'); back(); };
+      bar.appendChild(older); bar.appendChild(ret);
+      box.appendChild(bar);
+      const v = el('div','peek-view'); v.innerHTML = hist[i]; v.setAttribute('aria-readonly','true');
+      box.appendChild(v);
+    }
+    function back(){
+      if (!live) return;
+      box.innerHTML = ''; live.forEach(n => box.appendChild(n)); live = null; at = -1;
+    }
+    // swipe right = look back, swipe left = forward again (ignored while selecting text)
+    let sx = 0, sy = 0, tracking = false;
+    box.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; tracking = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, {passive:true});
+    box.addEventListener('touchend', e => {
+      if (!tracking) return; tracking = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      const sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed && String(sel).trim()) return;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > 45) return;
+      if (dx > 0) { if (live && at > 0) show(at - 1); else if (!live && hist.length) show(hist.length - 1); }
+      else if (live) { if (at < hist.length - 1) show(at + 1); else back(); }
+    }, {passive:true});
+    return {
+      push(html){ hist.push(html); if (hist.length > 30) hist.shift(); },
+      reset(){ hist.length = 0; live = null; at = -1; },
+      button(){
+        const b = el('button','btn back-btn','← Back');
+        b.type = 'button'; b.title = 'See the previous one';
+        b.disabled = !hist.length;
+        b.onclick = () => { if (hist.length) { snd('tap'); show(hist.length - 1); } };
+        return b;
+      }
+    };
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const o = document.querySelector('.fs'); if (o) setFocus(o, false); } });
 
   /* ---------- ANKI ----------
      A card is {f, b, ex?, hint?}. SENTENCE cards (the format for reworked lessons) add:
@@ -23,6 +94,7 @@ const Engine = (() => {
   const gloss = c => c.w ? '<b>' + c.w + '</b>' + (c.wm ? ' = ' + c.wm : '') : '';
   function anki(mount, deckName, cards){
     const box = el('div','anki');
+    const pk = peeker(box);
     let idx = 0, showing = false;
     const ease = load('anki', {});           // {front: ease 1..3}
     const order = () => {                     // due first: again(1) before hard(2) before good(3) before new
@@ -35,7 +107,8 @@ const Engine = (() => {
     function render(){
       box.innerHTML='';
       const top = el('div','anki-top');
-      top.innerHTML = `<span>🃏 ${deckName}</span><span>${cards.length-remaining()}/${cards.length} mastered</span>`;
+      top.innerHTML = `<span>🃏 ${deckName}</span><span class="anki-count">${cards.length-remaining()}/${cards.length} mastered</span>`;
+      top.appendChild(focusBtn(box));
       box.appendChild(top);
 
       if(remaining()===0){
@@ -53,7 +126,7 @@ const Engine = (() => {
         cel.onclick = ()=>{
           const sel = window.getSelection && window.getSelection();
           if (sel && !sel.isCollapsed && String(sel).trim() && cel.contains(sel.anchorNode)) return;
-          showing=!showing; render();
+          showing=!showing; snd('flip'); render();
         };
         box.appendChild(cel);
         if(showing){
@@ -67,11 +140,14 @@ const Engine = (() => {
       }
       const ctr = el('div','anki-controls');
       ctr.innerHTML = `<button class="reset">↺ Reset deck</button><button class="export">⬇ Export for Anki (TSV)</button>`;
-      ctr.children[0].onclick=()=>{ Object.keys(ease).forEach(k=>delete ease[k]); save('anki',ease); seq=order(); idx=0; showing=false; render(); };
-      ctr.children[1].onclick=()=>exportTSV(deckName,cards);
+      ctr.insertBefore(pk.button(), ctr.firstChild);
+      ctr.querySelector('.reset').onclick=()=>{ Object.keys(ease).forEach(k=>delete ease[k]); save('anki',ease); seq=order(); idx=0; showing=false; render(); };
+      ctr.querySelector('.export').onclick=()=>exportTSV(deckName,cards);
       box.appendChild(ctr);
     }
-    function grade(card,e){ ease[card.f]=e; save('anki',ease); showing=false; idx++; if(idx%cards.length===0){seq=order();idx=0;} render(); }
+    function grade(card,e){ snd(e===1?'soft':'tap');
+      pk.push(`<div class="anki-card peeked"><div class="anki-front${card.w?' sentence':''}" lang="de">${card.f}</div><div class="anki-back"><span lang="de">${card.b}</span>${gloss(card)?`<div class="gloss" lang="de">${gloss(card)}</div>`:''}${card.ex?`<div class="ex" lang="de">${card.ex}</div>`:''}</div></div><div class="peek-rated">You rated it: <b>${['','Again','Hard','Good'][e]}</b></div>`);
+      ease[card.f]=e; save('anki',ease); showing=false; idx++; if(idx%cards.length===0){seq=order();idx=0;} render(); }
     render();
     mount.appendChild(box);
   }
@@ -185,13 +261,14 @@ const Engine = (() => {
   let audioCtx;
   function chime(){
     try {
+      if (window.AppUI && !window.AppUI.soundOn()) return;
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       audioCtx = audioCtx || new AC();
       if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
       const ac = audioCtx, t0 = ac.currentTime + 0.01;
       const out = ac.createGain();
-      out.gain.value = 0.22;
+      out.gain.value = 0.22 * (window.AppUI ? window.AppUI.volume() * 2 : 1);
       out.connect(ac.destination);
       // A single soft echo through a low-pass: room, not reverb soup.
       const echo = ac.createDelay(), tone = ac.createBiquadFilter(), wet = ac.createGain();
@@ -226,7 +303,7 @@ const Engine = (() => {
       // so tilting <body> would drag the fixed confetti canvas along with it and rotate it.
       // The canvas is a direct child of <body>, which stays untransformed.
       const stage = document.querySelector('.wrap') || document.body;
-      stage.classList.add('de-party');
+      if (!document.querySelector('.fs')) stage.classList.add('de-party');
       setTimeout(() => stage.classList.remove('de-party'), 1400);
     } catch (e) { /* a broken party must never break the lesson */ }
   }
@@ -303,6 +380,7 @@ const Engine = (() => {
   function trainer(mount, cfg){
     // cfg: {id,title,kind,items:[{q,sub,type:'mc'|'type',opts?,answer,why}], repeat?}
     const box = el('div','ex-block');
+    const pk = peeker(box);
     let pool = buildPool(cfg);
     let pos = 0, correct = 0, answered = false;
 
@@ -319,6 +397,7 @@ const Engine = (() => {
       box.innerHTML='';
       const head = el('div','ex-head');
       head.innerHTML = `<div><div class="ex-title">${cfg.title}</div><div class="ex-kind">${cfg.kind||'Training'} · make the mistake till it sticks</div></div><div class="ex-prog">${Math.min(pos+1,pool.length)} / ${pool.length}</div>`;
+      head.appendChild(focusBtn(box));
       box.appendChild(head);
       const pb = el('div','progbar'); const pf=el('div','progfill'); pf.style.width=(pos/pool.length*100)+'%'; pb.appendChild(pf); box.appendChild(pb);
 
@@ -351,24 +430,24 @@ const Engine = (() => {
       }
       const nav = el('div','ex-nav');
       const next = el('button','btn primary','Next →'); next.disabled=true; next.onclick=()=>gonext();
-      nav.appendChild(el('span','')); nav.appendChild(next);
+      nav.appendChild(pk.button()); nav.appendChild(next);
       box.appendChild(nav);
       box._next = next;
     }
     function mark(ok,it,fb,decorate){
-      answered=true; decorate(); if(ok)correct++;
+      answered=true; decorate(); if(ok)correct++; snd(ok?'correct':'wrong');
       fb.className='fb '+(ok?'ok':'no');
       fb.innerHTML = (ok?'✓ Richtig. ':'✗ Nicht ganz. ') + (it.why?`<span class="why">${it.why}</span>`:'');
       if(box._next) box._next.disabled=false;
     }
-    function gonext(){ pos++; answered=false; render(); }
+    function gonext(){ pk.push(box.innerHTML); pos++; answered=false; render(); }
     function next(){ if(box._next && !box._next.disabled) gonext(); }
     function results(){
       const pct = Math.round(correct/pool.length*100);
       const r = el('div','ex-result');
       r.innerHTML = `<div class="ex-score">${correct}<span class="of"> / ${pool.length}</span></div>
         <div class="ex-msg">${pct>=80?'Solid.':pct>=50?'Getting there — run it again.':'Keep drilling, that\'s the point.'}</div>`;
-      const again = el('button','btn primary','↻ Run again'); again.onclick=()=>{ pool=buildPool(cfg); pos=0; correct=0; answered=false; render(); };
+      const again = el('button','btn primary','↻ Run again'); again.onclick=()=>{ pool=buildPool(cfg); pos=0; correct=0; answered=false; pk.reset(); render(); };
       r.appendChild(again); box.appendChild(r);
     }
     render(); mount.appendChild(box);
@@ -378,11 +457,12 @@ const Engine = (() => {
   function checkoff(mount, cfg){
     // cfg: {intro, pass (fraction, default .8), items:[...same shape...]}
     const box = el('div','checkoff');
+    const pk = peeker(box);
     const passFrac = cfg.pass || 0.8;
     let pos=0, correct=0, answered=false;
     const items = cfg.items;
 
-    function header(){ const h=el('h2',null,'✅ Check-off: '+(cfg.title||'Do I know this?')); box.appendChild(h);
+    function header(){ const h=el('h2',null,'✅ Check-off: '+(cfg.title||'Do I know this?')); h.appendChild(focusBtn(box)); box.appendChild(h);
       box.appendChild(el('div','co-sub', cfg.intro||'A few quick, repeat-flavoured questions. Pass to mark this video ✓ done on the hub.')); }
 
     function render(){
@@ -411,17 +491,17 @@ const Engine = (() => {
         box.appendChild(opts); box.appendChild(fb);
       }
       const nav=el('div','ex-nav'); const next=el('button','btn primary','Next →'); next.disabled=true; next.onclick=()=>nx();
-      nav.appendChild(el('span','')); nav.appendChild(next); box.appendChild(nav); box._next=next;
+      nav.appendChild(pk.button()); nav.appendChild(next); box.appendChild(nav); box._next=next;
     }
-    function mk(ok,it,fb,dec){ answered=true; dec(); if(ok)correct++; fb.className='fb '+(ok?'ok':'no');
+    function mk(ok,it,fb,dec){ answered=true; dec(); if(ok)correct++; snd(ok?'correct':'wrong'); fb.className='fb '+(ok?'ok':'no');
       fb.innerHTML=(ok?'✓ ':'✗ ')+(it.why?`<span class="why">${it.why}</span>`:(ok?'Richtig.':'Not quite.')); if(box._next)box._next.disabled=false; }
-    function nx(){ pos++; answered=false; render(); }
+    function nx(){ pk.push(box.innerHTML); pos++; answered=false; render(); }
     function grade(){
       const pass = correct/items.length >= passFrac;
       if(pass){ save('done','1'); renderDone(true); return; }
       const r=el('div','ex-result');
       r.innerHTML=`<div class="ex-score">${correct}<span class="of"> / ${items.length}</span></div><div class="ex-msg">Not passed yet (need ${Math.ceil(passFrac*items.length)}). Watch again, then retry.</div>`;
-      const again=el('button','btn primary','↻ Retry'); again.onclick=()=>{pos=0;correct=0;answered=false;render();}; r.appendChild(again); box.appendChild(r);
+      const again=el('button','btn primary','↻ Retry'); again.onclick=()=>{pos=0;correct=0;answered=false;pk.reset();render();}; r.appendChild(again); box.appendChild(r);
     }
     function renderDone(justNow){
       // DONE IS PERMANENT by design — there is deliberately no un-done / reset control. Once a
@@ -491,8 +571,12 @@ const Engine = (() => {
       ss.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'de-DE'; u.rate = 0.9;
-      const v = (ss.getVoices()||[]).find(v=>/^de(-|_|$)/i.test(v.lang));
+      // app.js picks the BEST German voice (and honours the one chosen in ⚙ Settings). The old
+      // "first German voice" often landed on iOS's robotic novelty voices (Eddy, Grandma…).
+      const v = (window.AppUI && window.AppUI.germanVoice && window.AppUI.germanVoice())
+             || (ss.getVoices()||[]).find(v=>/^de(-|_|$)/i.test(v.lang));
       if(v) u.voice = v;
+      if(window.AppUI && window.AppUI.speechRate) u.rate = window.AppUI.speechRate();
       ss.speak(u);
     }catch(e){}
   }
