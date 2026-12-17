@@ -28,10 +28,19 @@ html.pl-open, html.pl-open body { overflow: hidden; }
 /* ---------- stage + screen transitions ---------- */
 .pl-stage { position: relative; flex: 1; overflow: hidden; }
 .pl-scr { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
-  display: flex; flex-direction: column; padding: 18px 20px calc(120px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; padding: 18px 20px 0;
   max-width: 640px; margin: 0 auto; }
-.pl-scr.fwd { animation: pl-in-r .3s cubic-bezier(.2,.8,.2,1) both; }
-.pl-scr.bwd { animation: pl-in-l .3s cubic-bezier(.2,.8,.2,1) both; }
+/* Never let flex squeeze content to "fit": in a short window that hid the flashcard rating
+   buttons under the fixed bottom bar with nothing to scroll. Items keep their size, the screen
+   scrolls, and a real spacer (padding-bottom alone is unreliable in a flex scroller) keeps the
+   last item clear of the bottom bar. */
+.pl-scr > * { flex-shrink: 0; }
+.pl-scr::after { content: ""; display: block; flex: none; height: calc(110px + env(safe-area-inset-bottom)); }
+/* `backwards`, NOT `both`: a transform left on the screen after the slide-in would turn it into
+   the containing block for its position:fixed bottom bar and feedback sheet, so they'd scroll
+   with the content and cover the flashcard buttons in short windows. */
+.pl-scr.fwd { animation: pl-in-r .3s cubic-bezier(.2,.8,.2,1) backwards; }
+.pl-scr.bwd { animation: pl-in-l .3s cubic-bezier(.2,.8,.2,1) backwards; }
 .pl-scr.out-l { animation: pl-out-l .26s ease both; pointer-events: none; }
 .pl-scr.out-r { animation: pl-out-r .26s ease both; pointer-events: none; }
 @keyframes pl-in-r { from { transform: translateX(42px); opacity: 0; } }
@@ -158,7 +167,7 @@ html.pl-open, html.pl-open body { overflow: hidden; }
 
 /* ---------- flashcards ---------- */
 .pl-scr > .pl-say { align-self: flex-end; margin-bottom: -40px; position: relative; z-index: 2; margin-right: 12px; margin-top: 12px; }
-.pl-flip { position: relative; min-height: 300px; perspective: 1200px; cursor: pointer; margin-top: 4px; animation: pl-pop .35s both; }
+.pl-flip { position: relative; min-height: clamp(200px, 42vh, 300px); perspective: 1200px; cursor: pointer; margin-top: 4px; animation: pl-pop .35s both; }
 .pl-face { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 12px;
   padding: 24px 20px; border-radius: 24px; background: #1b1f2c; border: 2px solid #2f3547; box-shadow: 0 6px 0 #0d0f15;
   backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: transform .5s cubic-bezier(.3,1.2,.4,1); overflow-y: auto; }
