@@ -157,6 +157,8 @@ html.fs-open,html.fs-open body,html.sheet-open,html.sheet-open body{overflow:hid
 .seg button.on{border-color:#4a90d9;background:#141d2a;color:#7ec8e3}
 .preview{margin:4px 0 0;padding:12px 14px;border-radius:12px;background:#0e1017;color:#fff;font-size:calc(19px * var(--ts,1))}
 .preview b{color:#fcd34d}
+.seg.two{grid-template-columns:1fr 1fr}
+.seg.two button{font-size:15px;font-weight:600}
 .seg.three{grid-template-columns:repeat(3,1fr)}
 .seg.three button{font-size:14.5px;font-weight:600}
 .voice{display:flex;gap:8px}

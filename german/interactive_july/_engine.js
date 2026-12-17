@@ -84,6 +84,7 @@ const Engine = (() => {
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { const o = document.querySelector('.fs'); if (o) setFocus(o, false); } });
 
+  let ankiApi = null, checkoffApi = null;
   /* ---------- ANKI ----------
      A card is {f, b, ex?, hint?}. SENTENCE cards (the format for reworked lessons) add:
        w  — the word the sentence teaches, in the canonical front format
@@ -145,6 +146,7 @@ const Engine = (() => {
       ctr.querySelector('.export').onclick=()=>exportTSV(deckName,cards);
       box.appendChild(ctr);
     }
+    ankiApi = { ease, cards, rate(f, e){ ease[f] = e; save('anki', ease); seq = order(); render(); } };
     function grade(card,e){ snd(e===1?'soft':'tap');
       pk.push(`<div class="anki-card peeked"><div class="anki-front${card.w?' sentence':''}" lang="de">${card.f}</div><div class="anki-back"><span lang="de">${card.b}</span>${gloss(card)?`<div class="gloss" lang="de">${gloss(card)}</div>`:''}${card.ex?`<div class="ex" lang="de">${card.ex}</div>`:''}</div></div><div class="peek-rated">You rated it: <b>${['','Again','Hard','Good'][e]}</b></div>`);
       ease[card.f]=e; save('anki',ease); showing=false; idx++; if(idx%cards.length===0){seq=order();idx=0;} render(); }
@@ -516,6 +518,7 @@ const Engine = (() => {
       // already-done lesson, so reloading never re-triggers it.
       if (justNow) celebrate();
     }
+    checkoffApi = { rerender(){ pos=0; correct=0; answered=false; render(); } };
     render(); mount.appendChild(box);
   }
 
@@ -638,5 +641,19 @@ const Engine = (() => {
   // Standalone trainer/checkoff mounts for pages that build their own config (e.g. revision.html)
   function mountTrainer(mount, cfg){ trainer(mount, cfg); }
 
-  return {init, exportAll, exportMany, mountTrainer};
+  /* Hooks for player.js (the step-by-step lesson player). It never duplicates the storage
+     rules: ratings and completion go through the same save() the widgets use, and the widgets
+     repaint, so the whole-page view and the player always agree. */
+  const player = {
+    slug: () => SLUG || (window.PAGE && window.PAGE.slug),
+    isDone: () => { const v = load('done', 0); return v === '1' || v === 1; },
+    markDone(){ save('done','1'); if (checkoffApi) checkoffApi.rerender(); },
+    ease: () => (ankiApi ? ankiApi.ease : load('anki', {})),
+    rate(f, e){ if (ankiApi) ankiApi.rate(f, e); else { const m = load('anki', {}); m[f] = e; save('anki', m); } },
+    celebrate: () => celebrate(),
+    speak: t => speak(t),
+    gloss: c => gloss(c),
+    norm, arr: x => arr(x), shuffle
+  };
+  return {init, exportAll, exportMany, mountTrainer, player};
 })();

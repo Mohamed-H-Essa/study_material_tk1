@@ -639,3 +639,23 @@ password managers recognise, save and autofill it; the name buttons just fill th
   HTML snapshots (inert); the live question's nodes are DETACHED and re-attached on return, so an
   answer can never be re-given or double-counted. Tests click `.ex-nav .btn.primary` for Next,
   because the nav now holds two buttons.
+
+### The step-by-step lesson player (2026-12): player.js + player.css
+
+Lesson pages open in an immersive, one-thing-per-screen player by default (Duolingo-style):
+warm-up questions, each video sentence, each tip, each quiz question, each flashcard, then the
+check-off, with slide transitions, a progress bar, streak toasts, a "let's fix those" retry of a
+section's mistakes, a milestone screen after each section and a finish screen. ✕ or the ☰ menu
+shows the normal whole page; a floating "▶ Step by step" pill brings the player back. ⚙ Settings →
+"Open lessons as" switches the default (`ui.lessonmode` = step|page); `#page` in the URL forces the page.
+
+- **Read-only over the page.** It builds its screens from the DOM (h2 sections, `.sents`,
+  `table.vocab`, tips) and from `window.PAGE` (trainers, anki, checkoff). It CLONES content and
+  never moves or edits the original DOM, so the engine's widgets are untouched.
+- **Writes only through `Engine.player`** (exported by `_engine.js`): `rate(front, ease)` uses the
+  deck's own ease map and re-renders the page deck; `markDone()` sets the same `de.<slug>.done`
+  flag the page check-off does (pass = `checkoff.pass`, default 0.8). Its own resume position is
+  `ui.player.<slug>` — local only.
+- `Engine` is a top-level `const`, so it is NOT `window.Engine` — use `typeof Engine`.
+- It never starts under jsdom, so the test suites see the plain page. New lessons need the
+  `player.css` link in `<head>` and `<script src="player.js">` after the Engine.init script.
