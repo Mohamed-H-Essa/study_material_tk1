@@ -324,7 +324,7 @@
   /* --- questions --- */
   RENDER.q = function (scr, s) {
     var it = s.it;
-    scr.innerHTML = '<div class="pl-kicker">' + (s.retry ? '🔁 One more try' : s.mode === 'check' ? '✅ Check-off' : 'Choose the answer') + '</div>';
+    scr.innerHTML = '<div class="pl-kicker">' + (s.retry ? '🔁 One more try' : s.mode === 'check' ? '✅ Check-off' : it.type === 'type' ? 'Type the answer' : 'Choose the answer') + '</div>';
     var q = el('div', 'pl-q', it.q); scr.appendChild(q);
     if (it.sub) scr.appendChild(el('div', 'pl-qsub', it.sub));
     var answered = s.state;

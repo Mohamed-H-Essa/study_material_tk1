@@ -217,6 +217,19 @@
     else if (nav) nav.appendChild(b);
     else { b.classList.add('floating'); document.body.appendChild(b); }
   }
+  /* ---------- tap anywhere to put the keyboard away ----------
+     iOS keeps the keyboard up until the field loses focus, and a home-screen app has no "Done"
+     bar to do it. A tap on anything that isn't a field or a button blurs the focused field.
+     Buttons are left alone so Check and the ä/ö/ü keys still work while typing. */
+  function dismissKeyboard(e) {
+    var a = document.activeElement;
+    if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.isContentEditable) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('input,textarea,select,button,label,[contenteditable="true"]')) return;
+    a.blur();
+  }
+  document.addEventListener('touchstart', dismissKeyboard, { capture: true, passive: true });
+  document.addEventListener('mousedown', dismissKeyboard, true);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountGear);
   else mountGear();
 
