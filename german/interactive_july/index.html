@@ -168,6 +168,7 @@ footer{margin-top:40px;color:#5a6070;font-size:13px}
   <div id="topstrip" style="float:right;font-size:13px;color:#8b93a7;text-align:right">
     <span id="whoami"></span>
     <span id="sync-pill" style="margin:0 8px;color:#6b7280" data-state="idle"></span>
+    <button id="reload" type="button" title="Refresh" aria-label="Refresh progress" style="background:none;border:0;color:#8b93a7;font:inherit;font-size:17px;cursor:pointer;padding:0 6px">↻</button>
     <a href="admin.html" id="adminlink" style="color:#c9a96e;margin-right:8px;display:none">⚙ admin</a>
     <a href="#" id="logout" style="color:#8b93a7">log out</a>
   </div>
@@ -392,6 +393,24 @@ document.addEventListener('visibilitychange', function(){
     Sync.refresh(function(){ renderCards(); });
   }
 });
+
+// Coming BACK to the hub from a lesson can restore this page from the back/forward cache, which
+// fires pageshow (persisted) and no load — repaint from storage + the server then too.
+window.addEventListener('pageshow', function(e){
+  if (!e.persisted) return;
+  renderCards();
+  if (window.Sync && Sync.enabled && typeof Sync.refresh === 'function') Sync.refresh(function(){ renderCards(); });
+});
+// ↻ in the top strip: a home-screen app has no browser reload, so give it one.
+(function(){
+  var b = document.getElementById('reload'); if (!b) return;
+  b.addEventListener('click', function(){
+    b.disabled = true; b.style.transition = 'transform .6s'; b.style.transform = 'rotate(360deg)';
+    if (window.Sync && Sync.enabled && typeof Sync.refresh === 'function') {
+      Sync.refresh(function(){ renderCards(); setTimeout(function(){ b.disabled = false; b.style.transition = 'none'; b.style.transform = ''; }, 600); });
+    } else location.reload();
+  });
+})();
 
 // ---- the derived stats panel ----
 //

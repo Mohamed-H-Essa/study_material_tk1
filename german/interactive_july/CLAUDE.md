@@ -659,3 +659,16 @@ shows the normal whole page; a floating "▶ Step by step" pill brings the playe
 - `Engine` is a top-level `const`, so it is NOT `window.Engine` — use `typeof Engine`.
 - It never starts under jsdom, so the test suites see the plain page. New lessons need the
   `player.css` link in `<head>` and `<script src="player.js">` after the Engine.init script.
+
+### Done must survive "straight back to the hub" (2026-12): the de.__unacked journal
+
+Bug seen on iPhone: pass the check-off, go back to the hub, lesson shows not-done until the app is
+reopened. Cause: the hub's `Sync.refresh()` is authoritative and ran before the lesson page's
+keepalive push reached the server; the fresh hub page had no `dirty` entry for the key, so the
+server's not-done overwrote (and pruned) the local ✓. Fixes:
+- `sync.js` keeps every write in a localStorage journal `de.__unacked` until the server acks it.
+  On load the journal is restored into `dirty` (protecting those keys from refresh/prune) and
+  re-pushed. Re-pushing is safe: done is monotonic, anki a per-card max.
+- Passing a check-off (page or player) calls `Sync.setDone(slug, true)`: an immediate push, no 2s debounce.
+- The hub repaints on `pageshow` (bfcache) and has a ↻ button (home-screen apps have no reload).
+Regression test: `tools/test_done_race_pw.js` (Playwright, fake backend, delayed push).
