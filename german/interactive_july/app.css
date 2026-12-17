@@ -1,0 +1,98 @@
+/* app.css — makes the site feel like a native app when it is added to an iPhone's home screen,
+   and makes text bigger and easier to read on phones. Linked LAST in every page's <head>, so it
+   overrides both _engine.css and the hub's inline styles. Pure presentation: no JS, no storage.
+
+   Home-screen mode uses apple-mobile-web-app-status-bar-style=black-translucent, which draws the
+   page UNDER the status bar / notch. Everything below therefore pads by env(safe-area-inset-*)
+   (0 in a normal browser tab, so desktop is unaffected). */
+
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{
+  padding-top:env(safe-area-inset-top);
+  padding-left:env(safe-area-inset-left);
+  padding-right:env(safe-area-inset-right);
+  padding-bottom:env(safe-area-inset-bottom);
+  -webkit-tap-highlight-color:transparent;
+}
+/* A solid strip behind the status bar, so scrolled text never shows through the clock. */
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);
+  background:#12141c;z-index:1000;pointer-events:none}
+button,.btn,.opt,.card,.topnav a{-webkit-touch-callout:none;touch-action:manipulation}
+
+/* ---------------- phones ---------------- */
+@media (max-width:700px){
+  body{font-size:18px}
+  .wrap{padding-left:16px;padding-right:16px}
+
+  /* The top bar sticks, because a home-screen app has no browser Back button. Long
+     prev/next titles shrink with an ellipsis instead of wrapping onto two lines. */
+  .topnav{position:sticky;top:env(safe-area-inset-top);z-index:50;margin:-8px -16px 18px;
+    padding:10px 16px;background:rgba(18,20,28,.92);-webkit-backdrop-filter:blur(14px);
+    backdrop-filter:blur(14px);border-bottom:1px solid #262a38;font-size:16px;gap:12px}
+  .topnav a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding:4px 0}
+  .topnav a:first-child{flex-shrink:0}
+
+  /* lesson pages */
+  h1{font-size:28px;line-height:1.25}
+  h2{font-size:22px}
+  h2 .step{font-size:14px}
+  h3{font-size:18px}
+  .lead,.tip,.warn{font-size:17px}
+  .watchline,.rainbow-note,.sents-note,.anki-export-note,.anki-hint,.qsub,.ex-kind,.ex-prog{font-size:14.5px}
+  .vocab{font-size:17px}
+  .vocab td{padding:9px 8px}
+  .sent{padding:13px 15px}
+  .sent .de{font-size:20px}
+  .sent .en{font-size:16.5px}
+  .sent .say{font-size:18px}
+  .sent .gl span{font-size:14.5px;padding:3px 9px}
+  .sents-toggle{font-size:15px;padding:9px 14px}
+  details.wordlist summary{font-size:15.5px;padding:8px 0}
+  .anki-front{font-size:27px}
+  .anki-front.sentence{font-size:22px}
+  .anki-back{font-size:21px}
+  .anki-back .gloss{font-size:17px}
+  .anki-back .ex{font-size:16px}
+  .anki-top{font-size:14.5px}
+  .anki-rate button{font-size:16px;padding:13px 8px}
+  .anki-controls button{font-size:15px;padding:10px 14px}
+  .ex-title{font-size:18px}
+  .q{font-size:20px}
+  .opt{font-size:18px;padding:14px 15px}
+  .opt .k{font-size:13px}
+  .typed input{font-size:18px;padding:14px 15px}
+  .fb{font-size:16px}
+  .btn{font-size:16px;padding:12px 20px}
+  .checkoff .co-sub{font-size:16px}
+  .anki-export-btn{font-size:16px;padding:13px 18px}
+  .anki-export-btn .n{font-size:13.5px}
+  kbd{font-size:13px}
+
+  /* the hub */
+  .sub{font-size:16.5px}
+  .legend{font-size:14.5px}
+  .stage{font-size:14px}
+  .num,.done-badge{font-size:13.5px;padding:3px 10px}
+  .body{padding:14px 16px}
+  .body h3{font-size:19px}
+  .body .de{font-size:16px}
+  .body .tag{font-size:14px}
+  .tg,.dl{font-size:14px;padding:10px 8px}
+  .bulk button{font-size:16px;padding:12px 18px}
+  .bulk .what{font-size:14.5px}
+  .tile b{font-size:24px}
+  .tile span{font-size:12.5px}
+  .tile small{font-size:12.5px}
+  .cov .lab{font-size:14px}
+  .cov .lab b{font-size:15px}
+  .cov .hint,.more>summary,.srow,.mile{font-size:14px}
+  .mgrid h4{font-size:12.5px}
+  .chip{font-size:13.5px}
+  footer,.reset{font-size:14.5px}
+  .note{font-size:14px}
+}
+
+/* Opened from the home-screen icon: no rubber-band bounce revealing a white page edge. */
+@media (display-mode:standalone){
+  html,body{overscroll-behavior-y:none}
+}

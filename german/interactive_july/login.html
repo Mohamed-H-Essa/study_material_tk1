@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#12141c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Deutsch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Anmelden · Deutsch lernen</title>
 <link rel="stylesheet" href="_engine.css">
 <style>
@@ -21,6 +28,7 @@
   .err{color:#f87171;font-size:14px;min-height:20px;margin-top:12px}
   .note{color:#5a6070;font-size:12px;margin-top:22px;line-height:1.5}
 </style>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div class="login">
@@ -32,9 +40,14 @@
     <button data-user="mustafa">Mustafa</button>
   </div>
 
-  <form id="form">
-    <input id="pass" type="password" placeholder="Password" autocomplete="current-password" inputmode="numeric">
-    <button class="go" id="go" type="submit" disabled>Sign in →</button>
+  <!-- A real username + password pair, so iCloud Keychain / password managers recognise this
+       as a login form: they can save the pair and autofill both. The name buttons above still
+       work and simply fill the username field. -->
+  <form id="form" method="post" action="#" autocomplete="on">
+    <input id="user" name="username" type="text" placeholder="Name (Mohamed or Mustafa)"
+           autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <input id="pass" name="password" type="password" placeholder="Password" autocomplete="current-password">
+    <button class="go" id="go" type="submit">Sign in →</button>
   </form>
   <div class="err" id="err"></div>
 
@@ -53,6 +66,20 @@
   var go = document.getElementById('go');
   var err = document.getElementById('err');
   var pass = document.getElementById('pass');
+  var userIn = document.getElementById('user');
+  var USERS = ['mohamed','mustafa'];
+
+  function markSel(u){
+    whoEls.forEach(function(x){ x.classList.toggle('sel', x.dataset.user === u); });
+  }
+  // Typed or autofilled username -> pick the matching user (case/space-insensitive).
+  function fromField(){
+    var v = (userIn.value || '').trim().toLowerCase();
+    chosen = USERS.indexOf(v) >= 0 ? v : null;
+    markSel(chosen);
+  }
+  userIn.addEventListener('input', fromField);
+  userIn.addEventListener('change', fromField);
 
   // If already logged in, skip straight to the hub.
   if (localStorage.getItem('de.__user') && localStorage.getItem('de.__token')) {
@@ -62,7 +89,8 @@
   whoEls.forEach(function(b){
     b.addEventListener('click', function(){
       whoEls.forEach(function(x){x.classList.remove('sel');});
-      b.classList.add('sel'); chosen = b.dataset.user; go.disabled = false; pass.focus();
+      chosen = b.dataset.user; markSel(chosen);
+      userIn.value = b.textContent.trim(); pass.focus();
     });
   });
 
@@ -84,7 +112,8 @@
   document.getElementById('form').addEventListener('submit', function(e){
     e.preventDefault();
     err.textContent = '';
-    if (!chosen) { err.textContent = 'Pick a user first.'; return; }
+    fromField();   // autofill sometimes fires no input event — read the field directly
+    if (!chosen) { err.textContent = 'Pick a user first (Mohamed or Mustafa).'; return; }
 
     // No backend configured → local-only login (gate still separates the two profiles).
     if (!SYNC_URL) {
