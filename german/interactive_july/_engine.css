@@ -48,6 +48,8 @@ p{margin-bottom:12px}
 .anki{background:#171a24;border:1px solid #262a38;border-radius:12px;padding:20px;margin:16px 0}
 .anki-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#8b93a7;margin-bottom:14px}
 .anki-card{min-height:150px;background:#0e1017;border:1px solid #2a2f3e;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer;user-select:none}
+/* the words themselves can be selected and copied (long-press on iPhone, drag on desktop) */
+.anki-front,.anki-back{-webkit-user-select:text;user-select:text}
 .anki-front{font-size:24px;color:#fff}
 .anki-hint{font-size:13px;color:#5a6070;margin-top:10px}
 .anki-back{font-size:19px;color:#7ec8e3;margin-top:14px;border-top:1px solid #2a2f3e;padding-top:14px;width:100%}
