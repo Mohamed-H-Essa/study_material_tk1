@@ -608,3 +608,17 @@ point — the previous stack was also $0 but sat in an account that could expire
 
 The historical AWS costing (S3 + Lambda + transfer, also ~$0) is in design doc §8 and applies to
 a stack that no longer exists.
+
+## Home-screen app (iPhone) & mobile text (2026-12)
+
+Every page's `<head>` carries the "add to home screen" tags (`apple-mobile-web-app-capable`,
+`black-translucent` status bar, `viewport-fit=cover`, `theme-color`, `manifest.webmanifest`,
+`apple-touch-icon` → `icon-180.png`) and links **`app.css` last**, so it overrides `_engine.css`
+and the hub's inline styles. `app.css` is presentation only: safe-area padding (content draws
+under the notch in home-screen mode), a sticky top nav on phones (a home-screen app has no Back
+button), and bigger text under 700px wide. **New pages must copy that head block.** Icons live
+at the site root (`icon-*.png`) because `pages.yml` refuses any subdirectory. Home-screen apps
+keep their own storage, separate from Safari, so the user signs in once inside the app.
+
+`login.html` has a real `username` + `current-password` field pair so iCloud Keychain and
+password managers recognise, save and autofill it; the name buttons just fill the username field.
