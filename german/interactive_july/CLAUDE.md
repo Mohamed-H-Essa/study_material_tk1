@@ -659,6 +659,10 @@ shows the normal whole page; a floating "▶ Step by step" pill brings the playe
 - `Engine` is a top-level `const`, so it is NOT `window.Engine` — use `typeof Engine`.
 - It never starts under jsdom, so the test suites see the plain page. New lessons need the
   `player.css` link in `<head>` and `<script src="player.js">` after the Engine.init script.
+- **Never put a `transform` (or filter/will-change) on `.pl-scr`.** The bottom bar and feedback
+  sheet are `position:fixed` inside it; a transform turns the screen into their containing block,
+  so they scroll with the content and land mid-screen (seen 2026-12: Start lesson covering the
+  parts list after leaving a lesson mid-transition). Screen slides animate `left`/`right` instead.
 
 ### Done must survive "straight back to the hub" (2026-12): the de.__unacked journal
 
