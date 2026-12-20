@@ -36,17 +36,19 @@ html.pl-open, html.pl-open body { overflow: hidden; }
    last item clear of the bottom bar. */
 .pl-scr > * { flex-shrink: 0; }
 .pl-scr::after { content: ""; display: block; flex: none; height: calc(110px + env(safe-area-inset-bottom)); }
-/* `backwards`, NOT `both`: a transform left on the screen after the slide-in would turn it into
-   the containing block for its position:fixed bottom bar and feedback sheet, so they'd scroll
-   with the content and cover the flashcard buttons in short windows. */
+/* Slide with left/right, NEVER transform. A transform on a screen makes it the containing block
+   for its position:fixed bottom bar and feedback sheet, so they scroll with the content and
+   float over it mid-screen (the Start button covering the parts list). `backwards` alone was not
+   enough: a slide-in frozen part-way (tab or app backgrounded mid-transition, e.g. leaving a
+   lesson) kept its transform. Offsetting left and right by the same amount keeps the width. */
 .pl-scr.fwd { animation: pl-in-r .3s cubic-bezier(.2,.8,.2,1) backwards; }
 .pl-scr.bwd { animation: pl-in-l .3s cubic-bezier(.2,.8,.2,1) backwards; }
 .pl-scr.out-l { animation: pl-out-l .26s ease both; pointer-events: none; }
 .pl-scr.out-r { animation: pl-out-r .26s ease both; pointer-events: none; }
-@keyframes pl-in-r { from { transform: translateX(42px); opacity: 0; } }
-@keyframes pl-in-l { from { transform: translateX(-42px); opacity: 0; } }
-@keyframes pl-out-l { to { transform: translateX(-42px); opacity: 0; } }
-@keyframes pl-out-r { to { transform: translateX(42px); opacity: 0; } }
+@keyframes pl-in-r { from { left: 42px; right: -42px; opacity: 0; } }
+@keyframes pl-in-l { from { left: -42px; right: 42px; opacity: 0; } }
+@keyframes pl-out-l { to { left: -42px; right: 42px; opacity: 0; } }
+@keyframes pl-out-r { to { left: 42px; right: -42px; opacity: 0; } }
 
 .pl-kicker { font-size: calc(14px * var(--ts, 1)); font-weight: 700; color: #8b93a7; margin: 6px 0 16px; letter-spacing: .3px; }
 
