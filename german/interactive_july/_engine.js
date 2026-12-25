@@ -654,6 +654,10 @@ const Engine = (() => {
     markDone(){ saveDone(); if (checkoffApi) checkoffApi.rerender(); },
     ease: () => (ankiApi ? ankiApi.ease : load('anki', {})),
     rate(f, e){ if (ankiApi) ankiApi.rate(f, e); else { const m = load('anki', {}); m[f] = e; save('anki', m); } },
+    // Where you are in the step-by-step player (`de.<slug>.pos`; 0 = nothing to resume). Syncs
+    // like any other key (last write wins). Uses PAGE.slug: SLUG is unset until render().
+    pos: () => { try { return JSON.parse(localStorage.getItem('de.'+window.PAGE.slug+'.pos')); } catch(e){ return null; } },
+    savePos(v){ try { localStorage.setItem('de.'+window.PAGE.slug+'.pos', JSON.stringify(v)); } catch(e){} },
     celebrate: () => celebrate(),
     speak: t => speak(t),
     gloss: c => gloss(c),

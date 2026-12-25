@@ -134,7 +134,14 @@
     if (Sync.enabled) schedulePush();
   }
 
-  LS.setItem = function (k, v) {
+  // Hook the PROTOTYPE, not `localStorage.setItem = …`: in Safari (so every iPhone) that
+  // assignment only stores a junk item called "setItem" and the hook never runs, which meant
+  // flashcard ratings made on a phone were never queued for sync.
+  var protoSet = Storage.prototype.setItem;
+  try { LS.removeItem('setItem'); } catch (e) {}   // the junk item older builds left behind
+  Storage.prototype.setItem = function (k, v) {
+    if (this !== LS) return protoSet.call(this, k, v);
+    k = String(k);
     rawSet(k, v);
     if (isDataKey(k)) {
       // Don't clobber a richer intent (clear/reset) already queued for this key in this tick.

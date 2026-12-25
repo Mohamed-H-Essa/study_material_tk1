@@ -654,8 +654,20 @@ shows the normal whole page; a floating "▶ Step by step" pill brings the playe
   never moves or edits the original DOM, so the engine's widgets are untouched.
 - **Writes only through `Engine.player`** (exported by `_engine.js`): `rate(front, ease)` uses the
   deck's own ease map and re-renders the page deck; `markDone()` sets the same `de.<slug>.done`
-  flag the page check-off does (pass = `checkoff.pass`, default 0.8). Its own resume position is
-  `ui.player.<slug>` — local only.
+  flag the page check-off does (pass = `checkoff.pass`, default 0.8); `savePos()` stores
+  where you are as `de.<slug>.pos`.
+- **Resume (`de.<slug>.pos`, synced; `0` = nothing to resume).** Reopening a lesson goes straight to
+  the exact screen, on any device. The value holds the run's screen order, answers and stats, not just
+  an index: quizzes shuffle and flashcards re-sort on every load, so an index alone lands on a
+  different word. Steps have stable ids (their place BEFORE shuffling); `sig` fingerprints the lesson
+  content, and if a lesson was edited since, only the section is restored. Finishing clears it.
+  Opening a lesson must never SAVE (`show(…, quiet)`): the first version did, which wiped the position
+  before the start screen could read it, and would push an old position over another device's newer one.
+  The whole-page view remembers its scroll place in `ui.scroll.<slug>` (per device).
+  Regression test: `tools/test_resume_pw.js` (Chromium + WebKit, all lessons).
+- **`sync.js` hooks `Storage.prototype.setItem`.** Assigning `localStorage.setItem = …` silently does
+  nothing in Safari/iPhone, so until 2026-12-25 ratings made there were never synced (✓ was, because
+  `Sync.setDone` pushes directly).
 - `Engine` is a top-level `const`, so it is NOT `window.Engine` — use `typeof Engine`.
 - It never starts under jsdom, so the test suites see the plain page. New lessons need the
   `player.css` link in `<head>` and `<script src="player.js">` after the Engine.init script.

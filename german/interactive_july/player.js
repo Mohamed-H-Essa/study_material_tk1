@@ -9,7 +9,8 @@
  * engine's widgets keep working exactly as before. The only writes go through Engine.player:
  *   - flashcard ratings → Engine.player.rate()    (same `de.<slug>.anki` map the deck uses)
  *   - passing the check-off → Engine.player.markDone()  (same `de.<slug>.done` flag)
- * Its own memory (where you stopped) is `ui.player.<slug>` — local only, never synced.
+ *   - where you are → Engine.player.savePos()     (`de.<slug>.pos`, synced across devices)
+ * Reopening a lesson goes straight back to the exact screen: see "2b. resume".
  *
  * Loaded after _engine.js on lesson pages. Opens by default unless Settings says "Whole page"
  * (ui.lessonmode = 'page') or the URL has #page. Never starts under jsdom (the test suites).
@@ -54,23 +55,27 @@
   var sections = [];   // {title, icon, kind, steps:[...]}
   function addSection(title, icon, kind, steps) { if (steps.length) sections.push({ title: title, icon: icon, kind: kind, steps: steps }); }
 
+  // Every step gets a stable id: its place in the lesson BEFORE any shuffling or sorting. Saved
+  // positions refer to these ids, so "that word" is still that word after a reshuffle.
+  var uid = 0;
+  function mk(step) { step.id = uid++; return step; }
+
   function sentenceStep(s) {
     var de = s.querySelector('.de'), en = s.querySelector('.en'), gl = s.querySelector('.gl');
     var deHtml = de ? de.innerHTML.replace(/<button[^>]*class="say"[\s\S]*?<\/button>/, '') : '';
-    return { t: 'sent', de: deHtml, en: en ? en.innerHTML : '', gl: gl ? [].map.call(gl.querySelectorAll('span'), function (x) { return x.innerHTML; }) : [] };
+    return mk({ t: 'sent', de: deHtml, en: en ? en.innerHTML : '', gl: gl ? [].map.call(gl.querySelectorAll('span'), function (x) { return x.innerHTML; }) : [] });
   }
   function vocabSteps(table) {
     var rows = [].slice.call(table.querySelectorAll('tr')).filter(function (r) { return r.querySelector('td'); });
     return rows.map(function (r) {
       var art = r.querySelector('.art'), w = r.querySelector('.w'), m = r.querySelector('.m');
-      if (!w) { var tds = r.querySelectorAll('td'); return { t: 'read', html: '<table class="vocab">' + r.outerHTML + '</table>' }; }
-      return { t: 'word', art: art ? txt(art) : '', w: w.innerHTML, m: m ? m.innerHTML : '' };
+      if (!w) { var tds = r.querySelectorAll('td'); return mk({ t: 'read', html: '<table class="vocab">' + r.outerHTML + '</table>' }); }
+      return mk({ t: 'word', art: art ? txt(art) : '', w: w.innerHTML, m: m ? m.innerHTML : '' });
     });
   }
   function quizSteps(cfg, mode) {
-    var items = cfg.items.slice();
-    if (cfg.shuffle !== false) items = shuffle(items);
-    return items.map(function (it) { return { t: 'q', it: it, mode: mode }; });
+    var steps = cfg.items.map(function (it) { return mk({ t: 'q', it: it, mode: mode }); });
+    return cfg.shuffle !== false ? shuffle(steps) : steps;
   }
 
   // Walk the page in order: each <h2> opens a section; blocks after it are its content.
@@ -90,7 +95,7 @@
       return;
     }
     if (!seenH2) return;           // intro area (video, h1, lead) is the start screen
-    if (n.id === 'checkoff-mount') { flush(); if (P.checkoff) addSection('Check-off', '✅', 'check', quizSteps({ items: P.checkoff.items, shuffle: false }, 'check').map(function (s, i, a) { s.it = a[i].it; return s; })); return; }
+    if (n.id === 'checkoff-mount') { flush(); if (P.checkoff) addSection('Check-off', '✅', 'check', quizSteps({ items: P.checkoff.items, shuffle: false }, 'check')); return; }
     if (!cur) return;
     if (n.id && n.id.indexOf('trainer-') === 0) {
       var cfg = trainerById[n.id.slice(8)];
@@ -100,9 +105,9 @@
     if (n.id === 'anki-mount') {
       cur.kind = 'cards'; cur.icon = '🃏';
       var ease = EP.ease();
-      var cards = (P.anki || []).map(function (c, i) { return { c: c, i: i, e: ease[c.f] || 0 }; })
+      var cards = (P.anki || []).map(function (c, i) { return { s: mk({ t: 'card', c: c }), i: i, e: ease[c.f] || 0 }; })
         .sort(function (a, b) { return (a.e - b.e) || (a.i - b.i); });
-      cur.steps = cur.steps.concat(cards.map(function (x) { return { t: 'card', c: x.c }; }));
+      cur.steps = cur.steps.concat(cards.map(function (x) { return x.s; }));
       return;
     }
     if (n.classList.contains('sents')) { cur.kind = 'sents'; cur.steps = cur.steps.concat([].map.call(n.querySelectorAll('.sent'), sentenceStep)); return; }
@@ -110,7 +115,7 @@
     if (n.tagName === 'DETAILS' || n.classList.contains('anki-export-mount') || n.classList.contains('topnav')) return;
     if (n.classList.contains('tip') || n.classList.contains('warn') || n.tagName === 'P' || n.tagName === 'TABLE' || n.tagName === 'UL' || n.tagName === 'OL' || n.tagName === 'DIV') {
       if (!txt(n)) return;
-      cur.steps.push({ t: 'read', html: n.outerHTML, warn: n.classList.contains('warn') });
+      cur.steps.push(mk({ t: 'read', html: n.outerHTML, warn: n.classList.contains('warn') }));
     }
   });
   flush();
@@ -130,12 +135,93 @@
   rebuild();
 
   /* ================= 2. the shell ================= */
-  var KEY = 'player.' + EP.slug();
   var root, stage, bar, fill, secLabel, idx = 0, open = false;
   var streak = 0, best = 0, right = 0, total = 0, started = Date.now();
   var retried = {};       // section index -> true once its mistakes were re-queued
 
-  function savePos() { try { UI.setPref(KEY, String(idx)); } catch (e) {} }
+  /* ================= 2b. resume =================
+     The saved position is the whole run, not just a number: the order the screens were in
+     (quizzes shuffle, flashcards re-sort by rating, missed questions are re-queued), where you
+     were in it, and what you had answered. So you come back to the same word, and a half-done
+     check-off can still be passed. `sig` fingerprints the lesson's content: if the lesson was
+     edited since, the details no longer fit, so only the section is restored. */
+  var last = -1;          // the screen to resume at; -1 = nothing to resume
+  var touched = false;    // any tap/key in the player: from then on a late sync must not move you
+  var byId = {};
+  sections.forEach(function (sec) { sec.steps.forEach(function (s) { byId[s.id] = s; }); });
+  var SIG = (function () {
+    var h = 5381;
+    Object.keys(byId).forEach(function (id) {      // integer keys: always in ascending order
+      var s = byId[id];
+      var t = s.t + '|' + stripTags(s.de || s.w || s.html || (s.it ? s.it.q + '|' + (s.it.opts || []).join('|') : s.c.f)).replace(/\s+/g, ' ');
+      for (var i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0;
+    });
+    return h.toString(36);
+  })();
+
+  // One short code per screen: 12 = step 12, r12 = its retry, f2:3 = "let's fix those 3" in section 2.
+  function code(s) {
+    if (s.t === 'mile') return 'm' + s.sec;
+    if (s.t === 'fix') return 'f' + s.sec + ':' + s.n;
+    if (s.t === 'end') return 'e';
+    return (s.retry ? 'r' : '') + s.id;
+  }
+  function decode(c) {
+    var m;
+    if (c === 'e') return { t: 'end', sec: sections.length - 1 };
+    if ((m = /^m(\d+)$/.exec(c))) return { t: 'mile', sec: +m[1] };
+    if ((m = /^f(\d+):(\d+)$/.exec(c))) return { t: 'fix', sec: +m[1], n: +m[2] };
+    if ((m = /^r(\d+)$/.exec(c))) { var o = byId[m[1]]; return o && retryOf(o); }
+    return byId[c];
+  }
+  function retryOf(s) { return { t: 'q', it: s.it, mode: 'quiz', retry: true, sec: s.sec, id: s.id }; }
+
+  function savePos() {
+    if (idx < 0) return;                          // the start screen is not a place to resume
+    if (screens[idx].over) { last = -1; EP.savePos(0); return; }   // finished: next time starts fresh
+    last = idx;
+    var ans = {};
+    screens.forEach(function (s) {
+      if (s.state) ans[code(s)] = [s.state.ok ? 1 : 0, s.it.type === 'type' ? s.state.given : s.it.opts.indexOf(s.state.given)];
+      else if (s.rated) ans[code(s)] = s.rated;
+    });
+    EP.savePos({ v: 1, sig: SIG, at: idx, sec: screens[idx].sec, list: screens.map(code).join(' '), ans: ans,
+      n: [right, total, best, streak], retried: Object.keys(retried).map(Number), ms: Date.now() - started });
+  }
+
+  // Forget this run's answers and start over.
+  function reset() {
+    Object.keys(byId).forEach(function (id) { var s = byId[id]; delete s.state; delete s.order; delete s.flipped; delete s.rated; });
+    sections.forEach(function (sec) { sec.wrong = []; });
+    retried = {}; streak = best = right = total = 0; started = Date.now(); last = -1;
+    rebuild();
+  }
+
+  // Rebuild the saved run. Returns the screen to open, or -1 when there is nothing to resume.
+  function restore(p) {
+    reset();
+    if (!p || p.v !== 1) return -1;
+    var list = p.sig === SIG ? String(p.list).split(' ').map(decode) : [];
+    if (!list[p.at] || !list.every(Boolean)) return (last = sections[p.sec] ? sections[p.sec].start : -1);
+    screens = list;
+    sections.forEach(function (sec, si) {
+      sec.steps = screens.filter(function (s) { return s.sec === si && s.id != null && !s.retry; });
+      sec.start = screens.indexOf(sec.steps[0]);
+    });
+    screens.forEach(function (s) {
+      var a = (p.ans || {})[code(s)];
+      if (a == null) return;
+      if (s.t === 'card') s.rated = a;
+      else if (s.t === 'q') s.state = { ok: !!a[0], given: s.it.type === 'type' ? a[1] : s.it.opts[a[1]] };
+    });
+    (p.retried || []).forEach(function (si) { retried[si] = true; });
+    sections.forEach(function (sec, si) {
+      if (!retried[si]) sec.wrong = sec.steps.filter(function (s) { return s.state && !s.state.ok && s.mode !== 'check'; });
+    });
+    var n = p.n || []; right = n[0] || 0; total = n[1] || 0; best = n[2] || 0; streak = n[3] || 0;
+    started = Date.now() - (p.ms || 0);
+    return (last = p.at);
+  }
 
   function build() {
     root = el('div', 'pl');
@@ -149,6 +235,7 @@
       '<div class="pl-sec"></div>' +
       '<div class="pl-stage"></div>';
     document.body.appendChild(root);
+    ['pointerdown', 'keydown', 'click'].forEach(function (t) { root.addEventListener(t, function () { touched = true; }, true); });
     stage = root.querySelector('.pl-stage');
     fill = root.querySelector('.pl-fill');
     secLabel = root.querySelector('.pl-sec');
@@ -165,6 +252,7 @@
     }, { passive: true });
     document.addEventListener('keydown', function (e) {
       if (!open) return;
+      touched = true;
       if (e.key === 'Escape') { if (document.querySelector('.pl-sheet')) return; close(); }
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName)) return;
       if (e.key === 'ArrowLeft') back();
@@ -179,14 +267,13 @@
     document.documentElement.classList.add('pl-open');
     root.hidden = false;
     requestAnimationFrame(function () { root.classList.add('in'); });
-    show(at == null ? -1 : at, 0);
+    show(at == null ? -1 : at, 0, true);
   }
   function close() {
     open = false;
     root.classList.remove('in');
     document.documentElement.classList.remove('pl-open');
     setTimeout(function () { if (!open) root.hidden = true; }, 220);
-    savePos();
     showFab();
   }
 
@@ -195,14 +282,15 @@
   function showFab() {
     if (fab) { fab.hidden = false; return; }
     fab = el('button', 'pl-fab', '▶ Step by step');
-    fab.onclick = function () { snd('tap'); fab.hidden = true; openPlayer(idx); };
+    fab.onclick = function () { snd('tap'); fab.hidden = true; openPlayer(idx < 0 && last > 0 ? last : idx); };
     document.body.appendChild(fab);
   }
 
   /* ================= 3. navigation ================= */
-  function show(i, dir) {
+  // `quiet` = opening, not moving: must not save, or merely opening a lesson would overwrite a
+  // newer position from another device that is still on its way.
+  function show(i, dir, quiet) {
     idx = i;
-    savePos();
     var s = i < 0 ? { t: 'start' } : screens[i];
     var pct = i < 0 ? 0 : Math.round(i / (screens.length - 1) * 100);
     fill.style.width = pct + '%';
@@ -219,6 +307,7 @@
     });
     stage.appendChild(scr);
     RENDER[s.t](scr, s);
+    if (!quiet) savePos();        // after rendering: a milestone may just have queued retries
     var first = scr.querySelector('.pl-focus');
     if (first && !('ontouchstart' in window)) setTimeout(function () { first.focus(); }, 280);
   }
@@ -248,8 +337,7 @@
   var RENDER = {};
 
   RENDER.start = function (scr) {
-    var saved = parseInt(UI.pref(KEY, '-1'), 10);
-    var resume = saved > 0 && saved < screens.length - 1;
+    var saved = last, resume = saved >= 0;
     scr.classList.add('pl-start');
     scr.innerHTML =
       (thumb ? '<a class="pl-thumb" href="' + videoHref + '" target="_blank" rel="noopener"><img src="' + thumb + '" alt=""><span class="pl-play">▶</span><span class="pl-watch">Watch the video</span></a>' : '') +
@@ -265,10 +353,10 @@
       row.onclick = function () { go(sec.start); };
       path.appendChild(row);
     });
-    var f = footer(scr, resume ? 'Continue where I stopped' : 'Start lesson', function () { go(resume ? saved : 0); }, { noBack: true });
+    var f = footer(scr, resume ? 'Continue where I stopped' : 'Start lesson', function () { if (!resume) reset(); go(resume ? saved : 0); }, { noBack: true });
     if (resume) {
       var again = el('button', 'pl-link', 'Start from the beginning');
-      again.onclick = function () { go(0); };
+      again.onclick = function () { reset(); go(0); };
       scr.querySelector('.pl-foot').insertBefore(again, f);
     }
     var whole = el('button', 'pl-link', 'See the whole page instead');
@@ -333,7 +421,8 @@
       if (!s.state) {
         s.state = { ok: ok, given: given };
         total++; if (ok) { right++; streak++; best = Math.max(best, streak); } else streak = 0;
-        if (s.mode !== 'check' && !ok && !s.retry) { (sections[s.sec].wrong = sections[s.sec].wrong || []).push(it); }
+        if (s.mode !== 'check' && !ok && !s.retry) { (sections[s.sec].wrong = sections[s.sec].wrong || []).push(s); }
+        savePos();
         snd(ok ? 'correct' : 'wrong');
         if (ok && (streak === 3 || streak === 5 || streak % 10 === 0)) setTimeout(function () { toast('🔥 ' + streak + ' in a row!'); snd('combo'); }, 380);
       }
@@ -434,7 +523,7 @@
     // Mistakes from this section come back once before you move on (Duolingo-style).
     if (sec.wrong && sec.wrong.length && !retried[s.sec]) {
       retried[s.sec] = true;
-      var extra = sec.wrong.map(function (it) { return { t: 'q', it: it, mode: 'quiz', retry: true, sec: s.sec }; });
+      var extra = sec.wrong.map(retryOf);
       sec.wrong = [];
       screens.splice.apply(screens, [idx, 0, { t: 'fix', sec: s.sec, n: extra.length }].concat(extra));
       sections.forEach(function (x, i) { if (i > s.sec) x.start += extra.length + 1; });
@@ -469,6 +558,7 @@
     var all = qs.every(function (x) { return x.state; });
     scr.classList.add('pl-mile');
     if (all && ok >= need) {
+      s.over = true;
       var first = !EP.isDone();
       if (first) EP.markDone();
       scr.innerHTML = '<div class="pl-big trophy">🏆</div><div class="pl-mile-h">' + (first ? 'Lesson done!' : 'Passed again!') + '</div>' +
@@ -480,13 +570,14 @@
       scr.innerHTML = '<div class="pl-big">💪</div><div class="pl-mile-h">So close</div>' +
         '<div class="pl-mile-s">' + ok + ' / ' + qs.length + ' — you need ' + need + ' to pass.' + (all ? '' : ' Some questions were skipped.') + '</div>';
       footer(scr, 'Try the check-off again', function () {
-        sec.steps = quizSteps({ items: P.checkoff.items, shuffle: false }, 'check');
+        sec.steps.forEach(function (x) { delete x.state; delete x.order; });
         rebuild(); go(sec.start);
       });
     }
   };
 
-  RENDER.end = function (scr) {
+  RENDER.end = function (scr, s) {
+    s.over = true;
     var mins = Math.max(1, Math.round((Date.now() - started) / 60000));
     scr.classList.add('pl-mile', 'pl-end');
     scr.innerHTML = '<div class="pl-big star">🌟</div><div class="pl-mile-h">Lesson complete</div>' +
@@ -497,7 +588,6 @@
       '</div>';
     snd('section');
     burst(scr.querySelector('.pl-big'), 36);
-    try { UI.setPref(KEY, '-1'); } catch (e) {}
     var f = footer(scr, nextLink ? 'Next lesson →' : 'Back to the hub', function () { location.href = nextLink || 'index.html'; }, { noBack: true });
     var hub = el('button', 'pl-link', 'Back to the hub'); hub.onclick = function () { location.href = 'index.html'; };
     if (nextLink) scr.appendChild(hub);
@@ -552,6 +642,45 @@
 
   /* ================= 6. start ================= */
   var wantPage = /#page$/.test(location.hash) || UI.pref('lessonmode', 'step') === 'page';
-  function boot() { if (wantPage) showFab(); else openPlayer(); }
-  boot();
+  function resumeAt() { return last > 0 ? last : -1; }
+  function openSaved() {
+    openPlayer(resumeAt());
+    if (resumeAt() > 0) toast('Picked up where you left off');
+  }
+  // Open at once from what this device knows; if the first sync then brings a newer position
+  // (you were on another device), move there, unless you have already started tapping.
+  var bootPos = JSON.stringify(EP.pos());
+  restore(EP.pos());
+  if (wantPage) { showFab(); keepScroll(); } else openSaved();
+  if (window.Sync && Sync.ready) Sync.ready(function () {
+    if (touched || JSON.stringify(EP.pos()) === bootPos) return;
+    restore(EP.pos());
+    if (open) openSaved(); else idx = -1;
+  });
+
+  // Whole-page view: come back to the same paragraph. Per device (`ui.*`): layouts differ.
+  function keepScroll() {
+    var K = 'scroll.' + EP.slug(), moved = false, timer;
+    ['touchstart', 'wheel', 'keydown', 'mousedown'].forEach(function (t) { addEventListener(t, function () { moved = true; }, { passive: true, once: true }); });
+    function watch() {
+      addEventListener('scroll', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          if (open) return;
+          for (var i = 0; i < kids.length; i++) {
+            if (kids[i].classList.contains('topnav')) continue;      // sticky: always on top
+            var r = kids[i].getBoundingClientRect();
+            if (r.height && r.bottom > 0) { UI.setPref(K, scrollY < 40 ? '' : i + ':' + Math.round(r.top)); return; }
+          }
+        }, 200);
+      }, { passive: true });
+    }
+    function put() {
+      var m = /^(\d+):(-?\d+)$/.exec(UI.pref(K, ''));
+      if (m && kids[m[1]] && !moved) scrollTo(0, scrollY + kids[m[1]].getBoundingClientRect().top - m[2]);
+      watch();
+    }
+    var later = function () { requestAnimationFrame(put); };   // after the engine has filled the page
+    if (window.Sync && Sync.ready) Sync.ready(later); else later();
+  }
 })();
